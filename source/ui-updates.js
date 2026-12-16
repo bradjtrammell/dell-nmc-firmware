@@ -2,16 +2,25 @@
  * Browser HTTP upload cannot select HTTP/1.0. Device confirmation is authoritative.
  */
 U.updater={checking:false,release:null,error:'',busy:false,result:'',file:null,channel:'main'};
+U.releaseAssets=function(r){return (r.assets||[]).filter(function(a){return /^H910P[_-].*\.bin$/i.test(a.name||'')&&!/research|not[-_ ]?flash|do[-_ ]?not[-_ ]?flash/i.test(a.name)&&/^https:\/\/github\.com\/bradjtrammell\/dell-nmc-firmware\/releases\/download\//.test(a.browser_download_url||'')})};
 U.checkGitHub=function(){
  if(U.updater.checking)return;
  U.updater.checking=true;U.updater.error='';U.updater.release=null;U.render(false);var channel=U.updater.channel;
  var c=new AbortController(),timer=setTimeout(function(){c.abort()},12000);
- fetch('https://api.github.com/repos/bradjtrammell/dell-nmc-firmware/releases'+(channel==='dev'?'?per_page=30':'/latest'),{
+ fetch('https://api.github.com/repos/bradjtrammell/dell-nmc-firmware/releases?per_page=30',{
   method:'GET',cache:'no-store',signal:c.signal,headers:{Accept:'application/vnd.github+json'}
- }).then(function(r){if(r.status===404)throw Error('No firmware release is published.');if(!r.ok)throw Error('GitHub returned HTTP '+r.status);return r.json()})
- .then(function(r){if(channel==='dev')r=Array.isArray(r)?r.find(function(x){return x.prerelease&&!x.draft&&x.target_commitish==='dev'}):null;if(!r)throw Error('No published dev beta firmware');var assets=(r.assets||[]).filter(function(a){return /^H910P[_-].*\.bin$/i.test(a.name||'')&&/^https:\/\/github\.com\//.test(a.browser_download_url||'')});
-  U.updater.release={name:String(r.name||r.tag_name||'Release'),tag:String(r.tag_name||''),url:r.html_url,assets:assets};
-  if(!assets.length)U.updater.error='No compatible H910P BIN in this release.';
+ }).then(function(r){if(!r.ok)throw Error('GitHub returned HTTP '+r.status);return r.json()})
+ .then(function(list){
+  if(!Array.isArray(list))throw Error('Invalid GitHub release response.');
+  var published=list.filter(function(r){return r&&!r.draft}),ready=published.filter(function(r){
+   var tag=r.tag_name||'';
+   return (channel==='dev'?r.prerelease&&/^v?\d+\.\d+(?:\.\d+)?-beta(?:[.-]\d+)?$/i.test(tag):!r.prerelease&&/^v?\d+\.\d+(?:\.\d+)?$/.test(tag))&&U.releaseAssets(r).length;
+  });
+  var r=ready[0];
+  if(!r){var research=published.find(function(x){return /alpha|research/i.test(x.tag_name||'')});if(research)U.updater.release={name:String(research.name||research.tag_name),tag:String(research.tag_name),url:research.html_url,assets:[]};
+   throw Error('No installable '+(channel==='dev'?'beta':'stable')+' H910P firmware is published.'+(research?' Research releases cannot be installed.':''));
+  }
+  U.updater.release={name:String(r.name||r.tag_name||'Release'),tag:String(r.tag_name||''),url:r.html_url,assets:U.releaseAssets(r)};
  }).catch(function(e){U.updater.error=e.name==='AbortError'?'GitHub request timed out.':e.message})
  .finally(function(){clearTimeout(timer);U.updater.checking=false;if(U.page==='firmware')U.render(false)});
 };
