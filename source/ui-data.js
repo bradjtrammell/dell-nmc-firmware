@@ -24,7 +24,7 @@ U.xml=function(text){
 U.ioQueue=Promise.resolve();U.pollFailures=0;
 U.request=function(url,opt,ms){
  if(typeof url!=='string'||!/^\/(?!\/)/.test(url))return Promise.reject(Error('Only local device requests are supported'));
- var run=function(){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000),options=Object.assign({mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:c.signal},opt||{});options.headers=Object.assign({},(opt&&opt.headers)||{});if(U.auth&&U.auth.header)options.headers.Authorization=U.auth.header;return fetch(url,options).then(function(r){if(r.status===401){U.authLost();throw Error('Access denied. Sign in again.')}if(r.status===403)throw Error('Access denied. Check your sign-in and card permissions.');if(!r.ok)throw Error('The card returned HTTP '+r.status);return r.text()}).finally(function(){clearTimeout(t)})};
+ var run=function(){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000),options=Object.assign({mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:c.signal},opt||{});options.headers=Object.assign({},(opt&&opt.headers)||{});if(U.auth&&U.auth.header)options.headers.Authorization=U.auth.header;return fetch(url,options).then(function(r){if(r.status===401){U.authLost();throw Error('Access denied. Sign in again.')}if(r.status===403)throw Error('Access denied. Check your sign-in and card permissions.');if(r.status===400)throw Error('The card rejected this request (HTTP 400): a value is out of range or conflicts with another setting.');if(!r.ok)throw Error('The card returned HTTP '+r.status);return r.text()}).finally(function(){clearTimeout(t)})};
  var result=U.ioQueue.then(run,run);U.ioQueue=result.catch(function(){});return result;
 };
 U.readXML=function(url,opt,ms){
@@ -55,11 +55,6 @@ U.loadIdentity=function(){
    }else children.forEach(function(child){visit(child,key)});
   }
   visit(doc.documentElement,'');
-  if(!Object.keys(rows).length){
-   rows['UPS model']=U.get('model')||'Dell UPS network management card';
-   rows['Management address']=location.hostname;
-   rows['Firmware']='01.18.0005';
-  }
   U.identity=rows;U.identityError='';
  }).catch(function(e){U.identityError=e.name==='AbortError'?'Identification query timed out':e.message})
  .finally(function(){U.identityBusy=false;U.render(false)});

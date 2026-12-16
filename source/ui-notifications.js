@@ -52,14 +52,14 @@ U.reviewSMTP=function(){
  try{fields.forEach(function(f,i){var value=document.getElementById('smtp-field-'+i).value,secret=U.fieldMasked(f);if(secret&&!value)return;if(!secret&&value===String(U.config.values[f.name]||''))return;U.configValidate(f,value);changes.push({field:f,value:value})})}catch(e){error.textContent=e.message;error.hidden=false;return}
  if(!changes.length){error.textContent='No changes to save.';error.hidden=false;return}
  U.smtpChanges=changes;var dialog=document.getElementById('setting-dialog');
- dialog.innerHTML='<div class="editor-top">'+U.ico('shield')+'<div><h2 id="editor-title">Confirm SMTP settings</h2></div></div><p class="editor-help">Changes will be submitted to the NMC individually and read back when possible. Credentials cannot be verified by readback.</p>'+changes.map(function(x){return '<div class="review-line"><span>'+U.esc(U.mailFieldLabel(x.field))+'</span><strong>'+U.esc(U.fieldMasked(x.field)?'Hidden credential':x.value)+'</strong></div>'}).join('')+'<p id="smtp-error" class="editor-error" role="alert" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="smtp-cancel">Cancel</button><button type="button" class="btn btn-primary" id="smtp-apply">Apply to NMC</button></div>';
+ dialog.innerHTML='<div class="editor-top">'+U.ico('shield')+'<div><h2 id="editor-title">Confirm SMTP settings</h2></div></div><p class="editor-help">Changes are saved individually and read back.</p>'+changes.map(function(x){return '<div class="review-line"><span>'+U.esc(U.mailFieldLabel(x.field))+'</span><strong>'+U.esc(U.fieldMasked(x.field)?'Hidden credential':x.value)+'</strong></div>'}).join('')+'<p id="smtp-error" class="editor-error" role="alert" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="smtp-cancel">Cancel</button><button type="button" class="btn btn-primary" id="smtp-apply">Apply to NMC</button></div>';
 };
 U.commitSMTP=function(){
  if(U.config.saving||!U.smtpChanges||!U.smtpChanges.length)return;
  var changes=U.smtpChanges,done=0,masked=0,button=document.getElementById('smtp-apply');if(button)button.disabled=true;
  U.config.saving='smtp';U.config.message='';U.config.error='';
- function next(i){if(i===changes.length)return Promise.resolve();var x=changes[i],xml='<?xml version="1.0"?><SET_OBJECT><OBJECT name="'+U.esc(x.field.name)+'">'+U.esc(x.value)+'</OBJECT></SET_OBJECT>',form=new FormData();form.append('objectList',new File([xml],'Configuration.xml',{type:'application/xml'}));
- return U.request('/Forms/set_obj_2',{method:'POST',body:form},15000).then(function(){return U.request('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(x.field.name)},10000)}).then(function(body){var actual=U.xml(body)[x.field.name];if(U.fieldMasked(x.field)){masked++}else{if(String(actual)!==x.value)throw Error('Readback mismatch for '+U.mailFieldLabel(x.field));U.config.values[x.field.name]=actual}done++;return next(i+1)})}
+ function next(i){if(i===changes.length)return Promise.resolve();var x=changes[i];
+ return U.setObject(x.field.name,x.value).then(function(){return U.request('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(x.field.name)},10000)}).then(function(body){var actual=U.xml(body)[x.field.name];if(U.fieldMasked(x.field)){masked++}else{if(String(actual)!==x.value)throw Error('Readback mismatch for '+U.mailFieldLabel(x.field));U.config.values[x.field.name]=actual}done++;return next(i+1)})}
  next(0).then(function(){U.config.message='SMTP settings saved: '+done+' submitted'+(masked?' ('+masked+' credentials require a delivery test).':'.')}).catch(function(e){U.config.error='SMTP update incomplete: '+done+' of '+changes.length+' submitted. '+e.message}).finally(function(){U.config.saving='';U.smtpDraft=null;U.smtpChanges=null;var dialog=document.getElementById('setting-dialog');if(dialog&&dialog.open)dialog.close();U.render(false)})
 };
 
@@ -98,9 +98,8 @@ U.commitRecipient=function(){
  var changes=draft.changes;if(!changes||!changes.length)return;
  U.config.saving='recipient';var done=0;
  var apply=document.getElementById('recipient-apply');if(apply){apply.disabled=true;apply.textContent='Saving…'}
- function next(i){if(i===changes.length)return Promise.resolve();var change=changes[i];var xml='<?xml version="1.0"?><SET_OBJECT><OBJECT name="'+U.esc(change.name)+'">'+U.esc(change.value)+'</OBJECT></SET_OBJECT>';
-  var form=new FormData();form.append('objectList',new File([xml],'Configuration.xml',{type:'application/xml'}));
-  return U.request('/Forms/set_obj_2',{method:'POST',body:form},15000)
+ function next(i){if(i===changes.length)return Promise.resolve();var change=changes[i];
+  return U.setObject(change.name,change.value)
    .then(function(){return U.request('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(change.name)},10000)})
    .then(function(body){var actual=U.xml(body)[change.name];if(String(actual)!==change.value)throw Error('Device readback did not match '+change.name);U.config.values[change.name]=actual;done++;return next(i+1)});
  }

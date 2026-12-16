@@ -1,0 +1,8 @@
+{
+  "name": "dell-nmc-firmware-build",
+  "private": true,
+  "description": "Build-time tools only; nothing here ships in the firmware.",
+  "devDependencies": {
+    "terser": "5.31.6"
+  }
+}

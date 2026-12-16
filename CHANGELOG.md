@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased — Access control and session fixes
+## Unreleased — Access control, session and device-configuration fixes
 
-- Sign-in now proves a login: a deliberately wrong login must be refused by the probed resource before the real one is accepted, so a resource that is not enforcing authentication can no longer approve any username/password. Falls back to a second protected resource; refuses sign-in if none enforce it.
-- Changing the manager login or password no longer reports failure and leaves the UI on a dead session; the UI returns to sign-in and asks for the new login. Any mid-session 401 now does the same instead of showing a permanent error.
-- The username is kept after a rejected sign-in.
-- Lock and session loss also clear loaded settings, power groups, open dialogs and the relay token.
-- Access control now includes SSL/TLS, certificate, passphrase and manager settings; Time settings are recognised. Every management page offers an Open original Dell page link for functions the card's settings catalog does not expose.
-- Removed dead code and trimmed copy to keep the payload no larger than 0.5.10.
+Verified against the card's real configuration schema (`docs/v06-oem-capability-inventory.json`); not yet verified on hardware.
+
+- **Static IP / DHCP:** `System.Network.IPAddress` and `HostName` are write-only on the card and were filtered out of the UI, so the address could not be set. Write-only fields are now editable, and the Network page has a Static IP / DHCP dialog that validates address, mask and gateway together and writes mask, gateway, address, then DHCP last.
+- **HTTP 400s:** UPS control Restart sent `0` to a field whose minimum is 10; it now sends 10. Schedule times (`-1` = off, 30-minute steps), temperature unit `F`, report hour and other `Time`/`List`/`Float` fields were validated with the wrong grammar and are now parsed from the card's type strings (ranges, `/step`, `:$variable`). Schedule and report hours use time-of-day selects. The card's 400 is reported as such.
+- **False failures:** restart-required and write-only fields no longer report "not confirmed" when they cannot be read back yet.
+- **Pages:** settings are routed by the card's real group ids, so Time (sync, daylight), SNMP/NMS, Access, Schedule and Environment fields appear where expected. The passphrase field is now masked.
+- **Sign-in:** a deliberately wrong login must be refused by a resource before the real login is accepted; the card refusing to enforce authentication is reported instead of silently accepted. Changing the manager login/password or any mid-session 401 returns to sign-in instead of a dead session. Username kept after a rejected sign-in. Lock also clears settings, power groups, dialogs and the relay token.
+- Every management page offers an Open original Dell page link.
+- Build: the embedded JavaScript is minified with terser (`npm ci`, pinned in `package.json`) so the payload fits the factory image-size limit. Without terser the builder warns and embeds unminified code.
 
 ## 0.5.10 — Tab session continuity and XML transport reliability (experimental)
 

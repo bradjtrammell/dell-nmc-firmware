@@ -191,15 +191,33 @@ def firmware_schema_source(application: bytes) -> str:
     for group in root.findall('GROUP'):
         items=[]
         for el in group.findall('ITEM'):
-            if el.get('access') != 'RW':
+            if el.get('access') not in ('RW', 'WO'):
                 continue
             key = el.get('object', '')
             if not re.fullmatch(r'(?:System|Environment)\.[A-Za-z0-9_.\[\]]{1,110}',key):
                 continue
-            items.append([key, el.get('type','String:49'), el.get('unit',''), el.get('restart') == 'TRUE'])
+            items.append([key, el.get('type','String:49'), el.get('unit',''), el.get('restart') == 'TRUE', el.get('access') == 'WO'])
         if items:
             groups.append([group.get('id','Settings'), group.get('hidden') == 'TRUE', items])
     return 'window.U=window.U||{};U.oemCatalog='+json.dumps(groups,separators=(',',':'),ensure_ascii=True)+';'
+
+
+def minify_js(scripts: str) -> str:
+    """Mangle local identifiers with terser (pinned in package.json; run `npm ci`).
+
+    The embedded UI must fit a fixed-size firmware image. Property names are
+    never mangled, so the public `U.*` surface is unchanged. Without terser the
+    JavaScript is embedded as-is and the image-size check may fail.
+    """
+    exe = shutil.which('terser') or next((str(p) for p in [HERE / 'node_modules' / '.bin' / 'terser'] if p.exists()), None)
+    if not exe:
+        print('WARNING: terser not found (run `npm ci`); embedding unminified JavaScript', file=sys.stderr)
+        return scripts
+    done = subprocess.run([exe, '-c', 'passes=3,toplevel=true,ecma=2020', '-m', 'toplevel=true', '--ecma', '2020', '-f', 'quote_style=1'],
+                          input=scripts, capture_output=True, text=True, check=True, timeout=180)
+    if not done.stdout.strip():
+        raise RuntimeError('terser produced no output')
+    return done.stdout
 
 
 def source_blob(application: bytes) -> tuple[str, str, bytes]:
@@ -223,7 +241,7 @@ def source_blob(application: bytes) -> tuple[str, str, bytes]:
             logo = quote((SRC / 'dell-white.svg').read_text('utf-8'),safe="/=:;,+-_.!~*'()")
             script += '\nU.embedLogo("data:image/svg+xml,' + logo + '");U.installConsole();'
         js_files.append(script.replace("\n", ""))
-    scripts = '\n'.join([firmware_schema_source(application)] + js_files)
+    scripts = minify_js('\n'.join([firmware_schema_source(application)] + js_files))
     content = (css + '\0' + scripts).encode('utf-8')
     return css, scripts, zopfli.gzip.compress(content, numiterations=500)
 
