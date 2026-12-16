@@ -29,7 +29,7 @@ build() {
     say "Downloading the Dell archive on this host"
     mkdir -p "$(dirname "$DELL_ZIP")"
     curl -fL --retry 3 -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' \
-      -e 'https://www.dell.com/' -H 'Accept: */*' -o "$DELL_ZIP.part" "$DELL_ZIP_URL" || { rm -f "$DELL_ZIP.part"; die "Dell refused the download (often HTTP 403 for scripts). Nothing else can supply this proprietary file."; }
+      -e 'https://www.dell.com/' -H 'Accept: application/octet-stream' ${DELL_ZIP_TOKEN:+-H "Authorization: Bearer $DELL_ZIP_TOKEN"} -o "$DELL_ZIP.part" "$DELL_ZIP_URL" || { rm -f "$DELL_ZIP.part"; die "Download failed from DELL_ZIP_URL (check the URL and DELL_ZIP_TOKEN)"; }
     mv "$DELL_ZIP.part" "$DELL_ZIP"
   fi
   printf '%s  %s\n' "$DELL_ZIP_SHA256" "$DELL_ZIP" | sha256sum -c - >/dev/null || die "Dell archive SHA-256 does not match Dell's published value"
