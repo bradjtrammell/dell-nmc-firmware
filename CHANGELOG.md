@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.11-beta.5 — Configuration incident candidate (not hardware-qualified)
+
+- Configuration incident follow-up: preserve failed edit dialogs and requested values, report exact HTTP status without guessing why the card rejected a request, and verify non-secret HTTP 400 writes using a read-only query without repeating the write. Credential submission ends the cached session; unreadable or delayed readback is not displayed as success. Reset feedback and scroll on navigation. Factory form inventory tool collects names and CGI paths without device values. Live configuration acceptance remains unresolved.
+
 ## 0.5.11-beta.4 — Dell enterprise console redesign (experimental)
 
 - Approved compact charcoal masthead with the original Dell logo, light sidebar and unified live UPS instruments. All 15 routes, OEM commands, configuration fields, authentication/session fixes and notification integrations remain intact.

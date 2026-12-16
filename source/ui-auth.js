@@ -36,7 +36,7 @@ U.lockInterface=function(msg,force){
  clearInterval(U.timer);U.timer=0;U.signInScreen(typeof msg==='string'?msg:'');
 };
 /* Any 401 after sign-in means the card no longer accepts this login (password changed, card restarted). */
-U.authLost=function(){if(!U.auth.header)return;var m=U.credentialChange?'Credentials updated. Sign in with the new login.':'Your session is no longer valid. Sign in again.';U.credentialChange=false;U.lockInterface(m,true)};
+U.authLost=function(){if(!U.auth.header)return;var m='Your session is no longer valid. Sign in again.';U.credentialChange=false;U.lockInterface(m,true)};
 U.startApp=function(){
  U.render(true);if(U.loadPageData)U.loadPageData();U.poll();U.loadEvents();
  clearInterval(U.timer);

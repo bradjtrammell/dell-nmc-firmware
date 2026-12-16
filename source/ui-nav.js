@@ -34,7 +34,7 @@ U.render=function(navigate){
  }
  app.querySelectorAll('#sidebar [data-page]').forEach(function(b){var active=b.dataset.page===U.page;b.setAttribute('aria-current',active?'page':'false');b.classList.toggle('is-active',active)});
  var crumb=app.querySelector('.breadcrumbs strong');if(crumb)crumb.textContent=U.pageInfo(U.page)[1];
- if(navigate){var title=v&&v.querySelector('h1');if(title)title.focus({preventScroll:true})}
+ if(navigate){window.scrollTo(0,0);var title=v&&v.querySelector('h1');if(title)title.focus({preventScroll:true})}
 };
 U.click=function(e){
  if(U.onConsoleClick&&U.onConsoleClick(e))return;

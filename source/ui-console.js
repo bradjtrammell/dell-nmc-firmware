@@ -1,7 +1,7 @@
 /* H910P v0.5: local, desktop-first management surfaces; OEM XML is transport, never UI.
  * No network fetches except explicit same-origin NMC endpoints. No CDN.
  */
-U.uiVersion='0.5.11-beta.4';
+U.uiVersion='0.5.11-beta.5';
 U.config.loaded=false;
 U.config.search='';
 U.eventSearch='';
@@ -59,24 +59,40 @@ U.configView=function(page){if(page==='notification')return U.notificationView()
  return head+info+notice+U.configToolbar()+(page==='network'&&U.config.loaded?'<div class="section-actions"><button type="button" class="btn btn-primary" id="ipv4-open" '+(U.config.saving?'disabled':'')+'>'+U.ico('network')+' Static IP / DHCP</button></div>':'')+desc+content+(native?'<div class="section-actions">'+U.nativeLink(native,'Open original Dell page')+'</div>':'');
 };
 U.editorBody=function(f,index){return '<div class="editor-top">'+U.ico('sliders')+'<div><span>MANAGEMENT SETTING</span><h2 id="editor-title">'+U.esc(U.pretty(f.name))+'</h2></div></div><p class="editor-help">'+U.esc(U.fieldHelp(f))+'</p><div class="editor-current"><span>Current value</span><strong>'+U.esc(U.fieldValue(f))+'</strong></div><form id="editor-form"><label for="editor-value">New value</label>'+U.fieldInput(f,U.fieldMasked(f)?'':U.config.values[f.name])+'<small>'+U.esc(f.type)+(f.restart?' · Card restart may be required':'')+'</small><p class="editor-error" role="alert" id="editor-error" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="editor-cancel">Cancel</button><button type="submit" class="btn btn-primary" id="editor-next">Review change '+U.ico('arrow')+'</button></div></form>'};
-U.editSetting=function(index){var f=U.configFieldMap[index],dialog=document.getElementById('setting-dialog');if(!f||!dialog||U.config.saving)return;if(!U.config.valuesLive){U.config.error='Editing needs live values from the card. Nothing was submitted.';U.render(false);return}
- U.editor={field:f,index:index,step:'edit',value:''};dialog.innerHTML=U.editorBody(f,index);dialog.showModal();document.getElementById('editor-value').focus();};
+U.editSetting=function(index,draft){var f=U.configFieldMap[index],dialog=document.getElementById('setting-dialog');if(!f||!dialog||U.config.saving)return;if(!U.config.valuesLive){U.config.error='Editing needs live values from the card. Nothing was submitted.';U.render(false);return}
+ U.editor={field:f,index:index,step:'edit',value:''};dialog.innerHTML=U.editorBody(f,index);if(!dialog.open)dialog.showModal();var input=document.getElementById('editor-value');if(draft!==undefined)input.value=draft;input.focus();};
 U.reviewEdit=function(){if(!U.editor)return;var f=U.editor.field,input=document.getElementById('editor-value'),error=document.getElementById('editor-error'),value=input&&input.value;
  try{U.configValidate(f,value)}catch(e){error.hidden=false;error.textContent=e.message;input.focus();return}
  if(!U.fieldMasked(f)&&String(U.config.values[f.name])===value){error.hidden=false;error.textContent='This value is already configured.';return}
- U.editor.value=value;U.editor.step='review';var box=document.getElementById('setting-dialog');box.innerHTML='<div class="editor-top">'+U.ico('shield')+'<div><span>REVIEW BEFORE APPLYING</span><h2 id="editor-title">Confirm device change</h2></div></div><p class="editor-help">'+(f.restart?'This setting may restart the management card and disconnect your browser. ':'')+'The change is written to the NMC and read back where possible.</p><div class="review-line"><span>Setting</span><strong>'+U.esc(U.pretty(f.name))+'</strong></div><div class="review-line"><span>Current</span><strong>'+U.esc(U.fieldValue(f))+'</strong></div><div class="review-line"><span>Requested</span><strong>'+U.esc(U.fieldMasked(f)?'Hidden credential':value)+'</strong></div><p class="editor-error" role="alert" id="editor-error" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="editor-back">Back</button><button type="button" class="btn btn-primary" id="editor-apply">Apply to NMC '+U.ico('check')+'</button></div>';document.getElementById('editor-apply').focus();
+ U.editor.value=value;U.editor.step='review';var box=document.getElementById('setting-dialog');box.innerHTML='<div class="editor-top">'+U.ico('shield')+'<div><span>REVIEW BEFORE APPLYING</span><h2 id="editor-title">Confirm device change</h2></div></div><p class="editor-help">'+(f.restart?'This setting may restart the management card and disconnect your browser. ':'')+'The change is written to the NMC and read back where possible.</p><div class="review-line"><span>Setting</span><strong>'+U.esc(U.pretty(f.name))+'</strong></div><div class="review-line"><span>Current</span><strong>'+U.esc(U.fieldValue(f))+'</strong></div><div class="review-line"><span>Requested</span><strong>'+U.esc(U.fieldMasked(f)?'Hidden credential':value)+'</strong></div><p class="editor-error" role="alert" id="editor-error" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="editor-cancel">Cancel</button><button type="button" class="btn btn-quiet" id="editor-back">Back</button><button type="button" class="btn btn-primary" id="editor-apply">Apply to NMC '+U.ico('check')+'</button></div>';document.getElementById('editor-apply').focus();
 };
-U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.saving)return;var f=ed.field,value=ed.value,deferred=f.restart||f.wo;
- U.config.saving=f.name;U.config.error='';U.config.message='';U.credentialChange=/security|manager|admin|access|^System\.(Login|Password)$/i.test(f.name)&&/login|user|passw/i.test(f.name);
- var apply=document.getElementById('editor-apply');if(apply){apply.disabled=true;apply.textContent='Applying…'}
- U.setObject(f.name,value).then(function(){
-  /* Restart-required and write-only fields may not read back yet; a failed read is not a failed save. */
-  return U.request('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(f.name)},10000).catch(function(e){if(deferred&&U.auth.header)return null;throw e})
- }).then(function(response){var actual=response===null?undefined:U.xml(response)[f.name];
-  if(U.fieldMasked(f)){U.config.message='Credential submitted. The card masks readback; verify before ending this session.';return}
-  if(String(actual)!==value){if(deferred){U.config.message=U.pretty(f.name)+' submitted. The card applies it after it restarts.';return}throw Error('Readback differs from the requested value; change not verified')}
-  U.config.values[f.name]=actual;U.config.message=U.pretty(f.name)+' updated. The device confirmed the change.';
- }).catch(function(e){if(U.auth.header)U.config.error='Update not confirmed: '+e.message}).finally(function(){U.credentialChange=false;U.config.saving='';U.editor=null;var dialog=document.getElementById('setting-dialog');if(dialog)dialog.close();U.render(false)});
+U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.saving)return;var f=ed.field,value=ed.value,deferred=f.restart||f.wo,credential=/^System\.(Login|Password)$/.test(f.name),failure;
+ U.config.saving=f.name;U.config.error='';U.config.message='';
+ var apply=document.getElementById('editor-apply'),back=document.getElementById('editor-back'),cancel=document.getElementById('editor-cancel');
+ if(apply){apply.disabled=true;apply.textContent='Applying…'}if(back)back.disabled=true;if(cancel)cancel.disabled=true;
+ var read=function(){return U.readXML('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(f.name)},10000).then(function(body){return U.xml(body)[f.name]})};
+ return U.setObject(f.name,value).catch(function(e){
+  if(e.httpStatus!==400||credential||U.fieldMasked(f))throw e;
+  failure=e; // A rejected response is not proof the card made no change.
+ }).then(function(){
+  if(credential){U.lockInterface('Credential change submitted. Sign in again to verify.',true);return}
+  if(U.fieldMasked(f)){U.config.message='Credential submitted; readback is masked. Verify the service before leaving.';return}
+  return read().then(function(actual){
+   if(String(actual)===value){U.config.values[f.name]=actual;U.config.message=U.pretty(f.name)+' updated. The device confirmed the change.';return}
+   if(failure)throw failure;
+   if(deferred){U.config.message=U.pretty(f.name)+' submitted, but not verified. Refresh settings after the card reconnects.';return}
+   throw Error('Readback differs from the requested value; change not verified');
+  },function(e){if(failure)throw failure;if(deferred&&U.auth.header){U.config.message=U.pretty(f.name)+' submitted, but readback is unavailable. Refresh settings after reconnecting.';return}throw e});
+ }).catch(function(e){
+  if(!U.auth.header)return;
+  var error=document.getElementById('editor-error');
+  if(error){error.hidden=false;error.textContent=U.pretty(f.name)+': '+e.message+' Change not verified. No automatic retry. Refresh settings or use the original Dell page.';error.setAttribute('tabindex','-1');error.focus();}
+  if(apply){apply.textContent='Not verified';apply.disabled=true}ed.step='failed';
+ }).finally(function(){
+  U.credentialChange=false;U.config.saving='';
+  if(ed.step==='failed'&&U.auth.header){if(back)back.disabled=false;if(cancel)cancel.disabled=false;return}
+  U.editor=null;var dialog=document.getElementById('setting-dialog');if(dialog&&dialog.open)dialog.close();U.render(false);
+ });
 };
 /* Static addressing is a coordinated change: DHCP, address, mask and gateway are validated together, and DHCP is switched last. */
 U.ipn=function(s){return s.split('.').reduce(function(a,b){return a*256+ +b},0)};
@@ -145,8 +161,8 @@ U.embedLogo=function(uri){
 };
 U.management=function(){return U.page==='firmware'?U.firmwareView():U.configView(U.page)};
 U.onConsoleClick=function(e){if(e.target.closest('#export-events')){U.exportEvents();return true}if(e.target.closest('#lock-interface')){U.lockInterface();return true}var edit=e.target.closest('[data-edit]');if(edit){U.editSetting(Number(edit.dataset.edit));return true}
- if(e.target.closest('#editor-cancel')){document.getElementById('setting-dialog').close();U.editor=null;return true}
- if(e.target.closest('#editor-back')){U.editSetting(U.editor.index);return true}
+ if(e.target.closest('#editor-cancel')){if(U.config.saving)return true;document.getElementById('setting-dialog').close();U.editor=null;return true}
+ if(e.target.closest('#editor-back')){if(!U.config.saving&&U.editor)U.editSetting(U.editor.index,U.editor.value);return true}
  if(e.target.closest('#editor-apply')){U.commitEdit();return true}
  if(e.target.closest('#ipv4-open')||e.target.closest('#ip-back')){U.openIPv4();return true}
  if(e.target.closest('#ip-apply')){U.ipCommit();return true}
@@ -155,8 +171,8 @@ U.onConsoleInput=function(e){if(e.target.id==='settings-search')U.searchSettings
 U.onConsoleChange=function(e){if(e.target.id==='ip-mode')['ip-addr','ip-mask','ip-gw'].forEach(function(i){document.getElementById(i).disabled=e.target.value==='1'});if(e.target.id==='event-level'){U.eventLevel=e.target.value;U.filterEvents()}};
 U.onConsoleSubmit=function(e){if(e.target.id==='ip-form'){e.preventDefault();U.ipReview();return}if(e.target.id==='editor-form'){e.preventDefault();U.reviewEdit()}};
 U.installConsole=function(){
- var oldRender=U.render;U.render=function(navigate){oldRender(navigate);if(U.page==='events')U.filterEvents();if(U.config.search)U.searchSettings(U.config.search)};
- var nav=U.navto;U.navto=function(page){if(U.page!==page){U.config.message='';U.config.error='';U.config.search=''}nav(page);U.loadPageData()};
+ var oldRender=U.render;U.render=function(navigate){oldRender(navigate);var dialog=document.getElementById('setting-dialog');if(dialog&&!dialog.__guarded){dialog.__guarded=true;dialog.addEventListener('cancel',function(e){if(U.config.saving)e.preventDefault()})}if(U.page==='events')U.filterEvents();if(U.config.search)U.searchSettings(U.config.search)};
+ U.clearPageFeedback=function(){U.config.message='';U.config.error='';U.config.search=''};var nav=U.navto;U.navto=function(page){if(U.config.saving)return;if(U.page!==page)U.clearPageFeedback();nav(page);U.loadPageData()};
  U.loadPageData=function(){if(U.page==='events'&&!U.events.length&&!U.eventsBusy)U.loadEvents();else if(U.consoleMeta[U.page]||U.page==='controls'){if(!U.config.loaded&&!U.config.busy)U.loadConfig()}else if(U.page==='system'){if(!Object.keys(U.identity).length&&!U.identityBusy)U.loadIdentity();if(!U.config.loaded&&!U.config.busy)U.loadConfig()}};
  /* The authentication gate starts data loads after a successful sign-in. */
 };

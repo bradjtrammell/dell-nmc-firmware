@@ -48,7 +48,7 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
         self.assertEqual(len(encoded),self.meta['encoded_ui_bytes'])
         self.assertIn(self.meta['embedded_encoding'],('base85','base122'))
         app=gzip.decompress(decode_assets(encoded,self.meta['compressed_ui_bytes'],self.meta['embedded_encoding']))
-        self.assertIn(b"U.uiVersion='0.5.11-beta.4'",app)
+        self.assertIn(b"U.uiVersion='0.5.11-beta.5'",app)
         self.assertIn(b'U.startApp',app)
         self.assertIn(b'</svg>',app)
         self.assertIn(base64.b64encode((ROOT/'source/ups-rack.webp').read_bytes()),app)
