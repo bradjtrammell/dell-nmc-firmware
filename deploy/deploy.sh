@@ -48,7 +48,7 @@ build() {
     node test_redesign_contract.js
     node test_config_write_contract.js
     node test_update_discovery.js
-    python3 -m unittest test_packer_capacity.py test_asset_codec.py
+    python3 -m unittest test_packer_capacity.py test_asset_codec.py test_js_assembly.py
     python3 build_native.py > build/build.log 2>&1 || { cat build/build.log; exit 1; }
     tail -n 40 build/build.log
     python3 -m unittest test_native_entry.py test_final_firmware_assets.py -v'

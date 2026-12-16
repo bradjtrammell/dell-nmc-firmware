@@ -286,18 +286,35 @@ def minify_js(scripts: str) -> str:
     """Mangle local identifiers with terser (pinned in package.json; run `npm ci`).
 
     The embedded UI must fit a fixed-size firmware image. Property names are
-    never mangled, so the public `U.*` surface is unchanged. Without terser the
-    JavaScript is embedded as-is and the image-size check may fail.
+    never mangled, so the public `U.*` surface is unchanged. A missing or
+    failing minifier stops packaging and reports the parser diagnostics.
     """
     exe = shutil.which('terser') or next((str(p) for p in [HERE / 'node_modules' / '.bin' / 'terser'] if p.exists()), None)
     if not exe:
-        print('WARNING: terser not found (run `npm ci`); embedding unminified JavaScript', file=sys.stderr)
-        return scripts
+        raise RuntimeError('terser not found (run npm ci before building)')
     done = subprocess.run([exe, '-c', 'passes=3,toplevel=true,ecma=2020', '-m', 'toplevel=true', '--ecma', '2020', '-f', 'quote_style=1'],
-                          input=scripts, capture_output=True, text=True, check=True, timeout=180)
+                          input=scripts, capture_output=True, text=True, timeout=180)
+    if done.returncode:
+        raise RuntimeError(f'terser failed (exit {done.returncode}):\n{done.stderr.strip() or "No parser diagnostic emitted"}')
     if not done.stdout.strip():
         raise RuntimeError('terser produced no output')
     return done.stdout
+
+
+def assemble_js(application: bytes) -> str:
+    """Preserve JS lexical boundaries; only Terser may remove JS whitespace/comments."""
+    js_files = [firmware_schema_source(application)]
+    for name in JAVASCRIPT_FILES:
+        script = (SRC / name).read_text(encoding='utf-8')
+        if name == 'ui-console.js':
+            logo = quote((SRC / 'dell-white.svg').read_text('utf-8'),safe="/=:;,+-_.!~*'()")
+            script += '\nU.embedLogo("data:image/svg+xml,' + logo + '");U.installConsole();'
+            rack = base64.b64encode((SRC / 'ups-rack.webp').read_bytes()).decode('ascii')
+            script += '\nU.rackImage="data:image/webp;base64,' + rack + '";'
+        js_files.append(script)
+    # A newline terminates any trailing line comment before the next module.
+    # A semicolon also prevents accidental ASI coupling across module boundaries.
+    return '\n;\n'.join(js_files)
 
 
 def source_blob(application: bytes) -> tuple[str, str, bytes]:
@@ -308,22 +325,7 @@ def source_blob(application: bytes) -> tuple[str, str, bytes]:
     css = re.sub(r'\s*([{};])\s*', r'\1', css)
     css = re.sub(r'\n+', '', css)
     css = re.sub(r'\s*([:,>])\s*', r'\1', css)
-    js_files = []
-    for name in JAVASCRIPT_FILES:
-        script = (SRC / name).read_text(encoding='utf-8')
-        # Preserve readable source while omitting non-runtime JS block comments
-        # from constrained embedded RomPager static resource slots.
-        script = re.sub(r'(?m)^[ \t]*/\*[\s\S]*?\*/', '', script)
-        script = re.sub(r'(?m)^[ \t]+', '', script)
-        if name in ('ui-notifications.js','ui-notification-bridge.js'):
-            script = script.replace('\n', '')
-        if name == 'ui-console.js':
-            logo = quote((SRC / 'dell-white.svg').read_text('utf-8'),safe="/=:;,+-_.!~*'()")
-            script += '\nU.embedLogo("data:image/svg+xml,' + logo + '");U.installConsole();'
-            rack = base64.b64encode((SRC / 'ups-rack.webp').read_bytes()).decode('ascii')
-            script += '\nU.rackImage="data:image/webp;base64,' + rack + '";'
-        js_files.append(script.replace("\n", ""))
-    scripts = minify_js('\n'.join([firmware_schema_source(application)] + js_files))
+    scripts = minify_js(assemble_js(application))
     content = (css + '\0' + scripts).encode('utf-8')
     return css, scripts, zopfli.gzip.compress(content, numiterations=500)
 
