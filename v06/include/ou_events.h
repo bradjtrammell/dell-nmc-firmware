@@ -43,6 +43,7 @@ typedef struct ou_event_log {
     uint8_t state_known;
     uint8_t last_utility_present;
     uint8_t last_battery_low;
+    uint8_t battery_state_known;
 } ou_event_log;
 
 /* Initializes a blank RAM-only history. Call once at service startup. */

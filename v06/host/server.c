@@ -94,6 +94,10 @@ static int serve_asset(int fd,const char *path,int head) {
         filename="web/app.css";mime="text/css; charset=utf-8";
     } else if(!strcmp(path,"/app.js")) {
         filename="web/app.js";mime="text/javascript; charset=utf-8";
+    } else if(!strcmp(path,"/dell-white.svg")) {
+        filename="web/dell-white.svg";mime="image/svg+xml";
+    } else if(!strcmp(path,"/ups-rack.webp")) {
+        filename="web/ups-rack.webp";mime="image/webp";
     } else return 0;
     file=open(filename,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     if(file<0) {

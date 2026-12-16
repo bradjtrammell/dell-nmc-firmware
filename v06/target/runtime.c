@@ -47,7 +47,7 @@ void ou_target_main(void) {
     }
     ou_target_probe_state = 6U;
     while (ou_board_runtime_step(&ou_target_runtime) >= 0) {
-        /* Verified single-threaded Ethernet/UPS event-loop slot. */
+        ou_native_service_tick(ou_target_runtime.last_ms);
     }
     ou_target_probe_state = 7U;
 halt:

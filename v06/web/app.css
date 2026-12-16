@@ -14,7 +14,8 @@ a{color:#075f91}
 .layout{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
 .sidebar{background:var(--side);color:#f0f5f7;overflow:auto;position:sticky;top:0;max-height:100vh}
 .identity{background:#18262d;display:flex;gap:13px;align-items:center;padding:20px 19px;min-height:82px;border-bottom:1px solid #49606b}
-.identity .glyph{font-size:35px;color:#73bfda}
+.identity .dell-logo{width:86px;height:auto;flex-shrink:0;object-fit:contain}
+.rack-illustration{width:min(180px,100%);height:auto;display:block;margin:0 auto 12px;object-fit:contain}
 .identity strong{display:block;letter-spacing:-.035em;font-size:22px;line-height:1.1}
 .identity small{font-size:10px;letter-spacing:.025em;color:#c1d4da}
 .device{margin:18px 12px 26px;padding:12px;border-left:3px solid #61b0ce;background:#344b57;display:flex;flex-direction:column;gap:4px}

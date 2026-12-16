@@ -63,7 +63,7 @@ function allText(root) {
 function find(root,tag,matching){
   return descendants(root).find(n=>n.tagName===tag&&matching(n));
 }
-function createEnvironment({inconsistent=false,historyInconsistent=false,historyMissing=false,githubReleases=[],githubError=false}={}){
+function createEnvironment({inconsistent=false,historyInconsistent=false,historyMissing=false,githubReleases=[],githubError=false,nullableTelemetry=false}={}){
   const names=["navigation","view","banner","refresh","health-indicator",
     "sidebar","menu","device-status","breadcrumb-name"];
   const named=Object.fromEntries(names.map(name=>[name,new Element("div")]));
@@ -112,6 +112,8 @@ function createEnvironment({inconsistent=false,historyInconsistent=false,history
     if(route==="device")return {schemaVersion:1,source:"native",simulated:false,firmwareVersion:"0.6.0-alpha.1"};
     if(route==="capabilities")return {schemaVersion:1,source:"native",simulated:false,
       outletControl:false,configurationWritable:false,firmwareInstall:false,transport:"native-json-c"};
+    if(nullableTelemetry&&route==="ups/status")return {schemaVersion:1,source:"native",simulated:false,batteryPercent:null,estimatedRuntimeSeconds:null,loadPercent:null};
+    if(nullableTelemetry&&route==="ups/measurements")return {schemaVersion:1,source:"native",simulated:false,inputVoltage:{valueDecivolts:null},outputVoltage:{valueDecivolts:null}};
     if(route==="ups/status"||route==="ups/measurements"||route==="ups/outlets")
       return {error:"TELEMETRY_UNAVAILABLE",status:503};
     if(route==="ups/history"||route==="ups/history/1") {
@@ -840,4 +842,24 @@ test("System workspace exports only local drafts, imports atomically and rejects
   assert.equal(still.sections.shutdown.master.runtimeSeconds,600);
   assert.equal(still.sections.shutdown.segments[1].startupDelay,0);
   assert.ok(env.calls.every(x=>typeof x==="string"));
+});
+
+test("native dashboard explicitly distinguishes unavailable telemetry from a healthy API",async()=>{
+  const env=createEnvironment();
+  await settled(env);
+  assert.match(allText(env.named.banner),/UPS telemetry unavailable/);
+  assert.doesNotMatch(allText(env.named.banner),/Values are taken directly/);
+});
+
+test("missing native numeric data never appears as real zero readings",async()=>{
+  const env=createEnvironment({nullableTelemetry:true});
+  await settled(env);
+  env.location.hash="#properties";
+  env.listeners.hashchange();
+  await settled(env);
+  const text=allText(env.named.view);
+  assert.match(text,/Unavailable/);
+  assert.doesNotMatch(text,/(?:^| \| )0 (?:V|min)(?: \| |$)/);
+  const image=find(env.named.view,"img",n=>n.src==="/ups-rack.webp");
+  assert.ok(image);
 });

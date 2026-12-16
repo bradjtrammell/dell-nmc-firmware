@@ -428,6 +428,8 @@ class SimulatorHttpTests(unittest.TestCase):
             "/index.html": ("text/html", b'<main id="main"', b'OpenH910P'),
             "/app.css": ("text/css", b'grid-template-columns', b'prefers-reduced-motion'),
             "/app.js": ("text/javascript", b'/api/v1/', b'UPS Properties'),
+            "/dell-white.svg": ("image/svg+xml", b'<svg', b'</svg>'),
+            "/ups-rack.webp": ("image/webp", b'RIFF', b'WEBP'),
         }
         for path, (mime, first, second) in expected.items():
             with self.subTest(path=path):

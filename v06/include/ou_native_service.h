@@ -16,6 +16,8 @@
  * MAC/TCP adapter submits ONE complete bounded request at a time.
  * This interface alone is not a NIC, TCP/IP stack or network listener. */
 void ou_native_service_init(void);
+/* Progress telemetry expiry independently of browser/SNMP traffic. */
+void ou_native_service_tick(uint32_t now_ms);
 
 /* Explicit, wear-controlled event archive. Not automatically persisted on
  * each event. Requires an independently qualified dedicated EVENT partition,

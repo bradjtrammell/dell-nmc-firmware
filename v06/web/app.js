@@ -56,8 +56,13 @@
     return b;
   }
   function valueOrDash(x, suffix) {
-    return Number.isFinite(Number(x)) && x!==null && x!==undefined ?
+    return Number.isFinite(x) ?
       String(x)+(suffix||"") : "Unavailable";
+  }
+  function scaledValue(value, divisor, suffix, rounded=false) {
+    if(!Number.isFinite(value))return "Unavailable";
+    const number=value/divisor;
+    return valueOrDash(rounded?Math.round(number):number,suffix);
   }
   function table(headers,rows) {
     const wrap=element("div","table-wrap");
@@ -135,7 +140,7 @@
       setBanner("error","Management API unavailable","Check the local development service. No measurements or command results are being inferred.");
     }else if(sim){
       setBanner("warning","DEVELOPMENT SIMULATOR","All displayed measurements are explicitly simulated. Power operations, settings changes and firmware installation are disabled.");
-    }else if(s.status && s.status.error){
+    }else if(!s.status||s.statusError){
       setBanner("error","UPS telemetry unavailable","The management API is reachable, but it has not supplied validated UPS readings.");
     }else{
       setBanner("","Native management source","Values are taken directly from the connected management API.");
@@ -183,18 +188,20 @@
     const metrics=element("div","metrics");
     add(metrics,
       metric("Battery capacity",status?valueOrDash(status.batteryPercent,"%"):"—","Remaining charge"),
-      metric("Estimated runtime",status?valueOrDash(Math.round(status.estimatedRuntimeSeconds/60)," min"):"—","At current reported load"),
+      metric("Estimated runtime",status?scaledValue(status.estimatedRuntimeSeconds,60," min",true):"—","At current reported load"),
       metric("Output load",status?valueOrDash(status.loadPercent,"%"):"—","UPS capacity"),
       metric("Power source",status?String(status.powerSource||"Unavailable"):"—","Verified UPS state"));
     container.appendChild(metrics);
     add(container,section("Electrical power path","Values from the management API, not local calculations."));
     const power=element("div","power-flow");
     const input=element("div","power-node");
-    add(input,node("span","INPUT"),node("strong",measures?valueOrDash(measures.inputVoltage?.valueDecivolts/10," V"):"—"),node("small","Utility input voltage"));
+    add(input,node("span","INPUT"),node("strong",measures?scaledValue(measures.inputVoltage?.valueDecivolts,10," V"):"—"),node("small","Utility input voltage"));
     const ups=element("div","power-node central");
-    add(ups,node("span","UPS SYSTEM"),node("strong",status?"UPS operating":"Not connected"),node("small",status?"Battery present: "+String(status.batteryPresent):"Telemetry unavailable"));
+    const rack=element("img","rack-illustration");
+    rack.src="/ups-rack.webp";rack.alt="Illustration of a rackmount UPS";
+    add(ups,rack,node("span","UPS SYSTEM"),node("strong",status?"UPS operating":"Not connected"),node("small",status?"Battery present: "+String(status.batteryPresent):"Telemetry unavailable"));
     const output=element("div","power-node");
-    add(output,node("span","OUTPUT"),node("strong",measures?valueOrDash(measures.outputVoltage?.valueDecivolts/10," V"):"—"),node("small","Load-side voltage"));
+    add(output,node("span","OUTPUT"),node("strong",measures?scaledValue(measures.outputVoltage?.valueDecivolts,10," V"):"—"),node("small","Load-side voltage"));
     add(power,input,element("span","power-arrow"),ups,element("span","power-arrow"),output);
     container.appendChild(power);
     add(container,section("Device identity and output configuration"));
@@ -221,8 +228,8 @@
     add(container,title("Measurements","Current UPS electrical measurements and retained, independently verified measurement history."));
     if(!status||!measurements)add(container,notice("No current UPS sample","Live voltage, load and battery readings are unavailable. Historical samples, if previously collected, remain visible.","error"));
     add(container,table(["Measurement","Value","Unit","Source"],[
-      ["Input voltage",measurements?valueOrDash(measurements.inputVoltage?.valueDecivolts/10):"Unavailable","V",measurements?"UPS API":"Unavailable"],
-      ["Output voltage",measurements?valueOrDash(measurements.outputVoltage?.valueDecivolts/10):"Unavailable","V",measurements?"UPS API":"Unavailable"],
+      ["Input voltage",measurements?scaledValue(measurements.inputVoltage?.valueDecivolts,10,""):"Unavailable","V",measurements?"UPS API":"Unavailable"],
+      ["Output voltage",measurements?scaledValue(measurements.outputVoltage?.valueDecivolts,10,""):"Unavailable","V",measurements?"UPS API":"Unavailable"],
       ["Output load",status?status.loadPercent:"Unavailable","% of rated capacity",status?"UPS API":"Unavailable"],
       ["Battery charge",status?status.batteryPercent:"Unavailable","%",status?"UPS API":"Unavailable"],
       ["Estimated runtime",status?status.estimatedRuntimeSeconds:"Unavailable","seconds",status?"UPS API":"Unavailable"],
@@ -283,8 +290,8 @@
       add(container,table(["Sequence","Boot uptime","Battery","Load","Input","Output","Runtime","Utility / Link"],samples.map(row=>[
         row.sequence,valueOrDash(row.monotonicMs," ms"),
         valueOrDash(row.batteryPercent,"%"),valueOrDash(row.loadPercent,"%"),
-        valueOrDash(row.inputDecivolts/10," V"),valueOrDash(row.outputDecivolts/10," V"),
-        valueOrDash(Math.round(row.runtimeSeconds/60)," min"),
+        scaledValue(row.inputDecivolts,10," V"),scaledValue(row.outputDecivolts,10," V"),
+        scaledValue(row.runtimeSeconds,60," min",true),
         (row.acPresent?"Utility":"Battery")+(row.gapBefore?" · after reconnect":"")
       ])));
     } else add(container,notice("No historical samples yet","The native driver has not submitted a verified reading. History remains empty until a qualified physical measurement is received.","info"));

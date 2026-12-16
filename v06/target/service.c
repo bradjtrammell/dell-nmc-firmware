@@ -79,11 +79,14 @@ int ou_native_service_notifications_restore(
 }
 int ou_native_service_notify_step(const ou_notify_sender *sender,
                                    uint32_t now_ms){
+    ou_native_service_tick(now_ms);
     return ou_notify_step(&notifications,sender,now_ms);
 }
 
 int ou_native_service_driver_report(const ou_driver_report *report,uint32_t now_ms) {
-    int accepted=ou_telemetry_guard_accept(&source,report,now_ms);
+    int accepted;
+    ou_native_service_tick(now_ms);
+    accepted=ou_telemetry_guard_accept(&source,report,now_ms);
     if(accepted!=0) {
         ou_history_source_lost(&measurements);
         record(OU_EVENT_REPORT_REJECTED,now_ms);
@@ -91,6 +94,7 @@ int ou_native_service_driver_report(const ou_driver_report *report,uint32_t now_
             record(OU_EVENT_TELEMETRY_OFFLINE,now_ms);
             history.source_online=0U;
             history.state_known=0U;
+            history.battery_state_known=0U;
         }
         return -1;
     }
@@ -103,6 +107,7 @@ int ou_native_service_driver_report(const ou_driver_report *report,uint32_t now_
             record(OU_EVENT_TELEMETRY_OFFLINE,now_ms);
             history.source_online=0U;
             history.state_known=0U;
+            history.battery_state_known=0U;
         }
         return -1;
     }
@@ -112,18 +117,28 @@ int ou_native_service_driver_report(const ou_driver_report *report,uint32_t now_
     }
     if(!history.state_known) {
         if(!report->utility_present)record(OU_EVENT_UTILITY_LOST,now_ms);
-        if(report->battery_percent<=20U)record(OU_EVENT_BATTERY_LOW,now_ms);
-    } else {
-        if(history.last_utility_present!=report->utility_present)
-            record(report->utility_present ? OU_EVENT_UTILITY_RESTORED :
-                   OU_EVENT_UTILITY_LOST,now_ms);
-        if(history.last_battery_low!=(report->battery_percent<=20U))
-            record(report->battery_percent<=20U ? OU_EVENT_BATTERY_LOW :
-                   OU_EVENT_BATTERY_RECOVERED,now_ms);
+    } else if(history.last_utility_present!=report->utility_present) {
+        record(report->utility_present ? OU_EVENT_UTILITY_RESTORED :
+               OU_EVENT_UTILITY_LOST,now_ms);
     }
     history.state_known=1U;
     history.last_utility_present=report->utility_present;
-    history.last_battery_low=(uint8_t)(report->battery_percent<=20U);
+    /* Match the existing alert policy: 20% trigger, 25% recovery.
+     * No battery-present reading means no low-charge or recovery claim. */
+    if(!report->battery_present) {
+        history.battery_state_known=0U;
+        history.last_battery_low=0U;
+    } else {
+        uint8_t low=(uint8_t)(report->battery_percent<=20U ||
+           (history.battery_state_known && history.last_battery_low &&
+            report->battery_percent<25U));
+        if(low && (!history.battery_state_known || !history.last_battery_low))
+            record(OU_EVENT_BATTERY_LOW,now_ms);
+        else if(!low && history.battery_state_known && history.last_battery_low)
+            record(OU_EVENT_BATTERY_RECOVERED,now_ms);
+        history.battery_state_known=1U;
+        history.last_battery_low=low;
+    }
     return 0;
 }
 
@@ -134,6 +149,13 @@ void ou_native_service_source_lost_at(uint32_t now_ms) {
         record(OU_EVENT_TELEMETRY_OFFLINE,now_ms);
     history.source_online=0U;
     history.state_known=0U;
+    history.battery_state_known=0U;
+}
+
+void ou_native_service_tick(uint32_t now_ms) {
+    ou_snapshot sample;
+    if(history.source_online && ou_telemetry_guard_read(&source,now_ms,&sample)!=0)
+        ou_native_service_source_lost_at(now_ms);
 }
 
 void ou_native_service_source_lost(void) {
@@ -146,6 +168,7 @@ int ou_native_service_snmp(const ou_snmp_access *access,
                const uint8_t *request,size_t request_len,uint32_t now_ms,
                uint8_t *response,size_t capacity,size_t *written) {
     ou_snapshot sample=ou_unavailable_snapshot();
+    ou_native_service_tick(now_ms);
     (void)ou_telemetry_guard_read(&source,now_ms,&sample);
     return ou_snmp_respond(access,&sample,request,request_len,
                            response,capacity,written);
@@ -203,6 +226,7 @@ int ou_native_service_http(const uint8_t *req,size_t req_len,uint32_t now_ms,
     if(ou_time_now(&clock_service,now_ms,&current_time)==0)
         time_pointer=&current_time;
     (void)ou_agents_status(&agents,now_ms,&agent_summary);
+    ou_native_service_tick(now_ms);
     (void)ou_telemetry_guard_read(&source,now_ms,&sample);
     if(shutdown_policy_bound==1U &&
        ou_shutdown_assess(&shutdown_model,&sample,&advisory)==0)

@@ -116,9 +116,40 @@ static void ring_and_pagination(void) {
     http("HEAD","/api/v1/events",200,"Content-Length:",0);
     assert(strstr(response,"\"events\"")==0);
 }
+static void expiry_and_hysteresis(void) {
+    ou_driver_report r;
+    clock_ms=1000U;
+    ou_native_service_init();
+    r=report(1U,1U,20U);
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    http("GET","/api/v1/events/stats",200,"\"BATTERY_LOW\":1",0);
+    clock_ms+=100U;r=report(2U,1U,21U);
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    clock_ms+=100U;r=report(3U,1U,24U);
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    http("GET","/api/v1/events",200,0,"\"code\":\"BATTERY_RECOVERED\"");
+    clock_ms+=100U;r=report(4U,1U,25U);
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    http("GET","/api/v1/events/stats",200,"\"BATTERY_RECOVERED\":1",0);
+    clock_ms+=100U;r=report(5U,1U,0U);r.battery_present=0U;
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    http("GET","/api/v1/events/stats",200,"\"BATTERY_LOW\":1",0);
+    clock_ms+=OU_SAMPLE_MAX_AGE_MS;
+    ou_native_service_tick(clock_ms);
+    http("GET","/api/v1/ups/status",200,0,0);
+    ++clock_ms;
+    ou_native_service_tick(clock_ms);
+    ou_native_service_tick(clock_ms+1U);
+    http("GET","/api/v1/events/stats",200,"\"TELEMETRY_OFFLINE\":1",0);
+    http("GET","/api/v1/ups/status",503,"TELEMETRY_UNAVAILABLE",0);
+    clock_ms+=2U;r=report(6U,1U,80U);
+    assert(!ou_native_service_driver_report(&r,clock_ms));
+    http("GET","/api/v1/events/stats",200,"\"TELEMETRY_ONLINE\":2",0);
+}
 int main(void) {
     state_edges_and_loss();
     ring_and_pagination();
+    expiry_and_hysteresis();
     puts("PASS: native typed event history, UPS transition edges, loss, paging, wrap, GET/HEAD and read-only");
     return 0;
 }
