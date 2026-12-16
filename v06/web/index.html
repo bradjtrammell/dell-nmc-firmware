@@ -11,20 +11,20 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="layout">
+ <header class="topbar">
+  <button id="menu" class="menu-button" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Toggle navigation">Menu</button>
+  <div class="identity"><img class="dell-logo" src="/dell-white.svg" alt="Dell" width="94" height="32"><span><strong>Power Management</strong><small>H910P</small></span></div>
+  <div class="top-actions"><span id="health-indicator" class="health-indicator">Connecting</span><button id="refresh" class="button small" type="button">Refresh</button><a class="button small access-link" href="#access">Access control</a></div>
+ </header>
  <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
-  <div class="identity"><img class="dell-logo" src="/dell-white.svg" alt="Dell" width="86" height="28"><span><strong>OpenH910P</strong><small>UPS NETWORK MANAGEMENT</small></span></div>
-  <div class="device"><small>CONNECTED DEVICE</small><strong>H910P Management Card</strong><span id="device-status">Checking management API</span></div>
+  <div class="device"><strong>H910P Management Card</strong><span id="device-status">Checking management API</span></div>
   <nav id="navigation" aria-label="Management pages"></nav>
-  <div class="sidebar-foot">Independent firmware<br><span>Development management console</span></div>
+  <div class="sidebar-foot">Independent firmware<br><span>Native development console</span></div>
  </aside>
  <div class="right">
-  <header class="topbar">
-   <button id="menu" class="menu-button" type="button" aria-expanded="false" aria-controls="sidebar">Menu</button>
-   <div class="breadcrumb"><small>H910P / MANAGEMENT</small><strong id="breadcrumb-name">UPS Properties</strong></div>
-   <div class="top-actions"><span id="health-indicator" class="health-indicator">Connecting</span><button id="refresh" class="button small" type="button">Refresh</button></div>
-  </header>
   <main id="main" tabindex="-1">
    <div id="banner" class="banner" role="status" aria-live="polite"><strong>Connecting to management API</strong><span>UPS readings will only appear when supplied by the API.</span></div>
+   <div id="breadcrumb-name" class="visually-hidden" aria-hidden="true"></div>
    <div id="view"><div class="loading" role="status">Loading the management console…</div></div>
    <footer>OpenH910P · Management functions reflect backend capabilities · No simulated data is presented as live hardware</footer>
   </main>

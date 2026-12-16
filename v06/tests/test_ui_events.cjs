@@ -74,6 +74,7 @@ function createEnvironment({inconsistent=false,historyInconsistent=false,history
   const document={
     body:new Element("body"),hidden:false,
     createElement(tag){return new Element(tag);},
+    createElementNS(_ns,tag){return new Element(tag);},
     getElementById(name){assert.ok(named[name],"unknown DOM id "+name);return named[name];},
     addEventListener(name,fn){(this.events??={})[name]=fn;}
   };
@@ -312,7 +313,7 @@ test("all management destinations and complete event history render",async()=>{
   const env=createEnvironment();
   await settled(env);
   const nav=env.named.navigation.querySelectorAll("a");
-  assert.equal(nav.length,15);
+  assert.equal(nav.length,16);
   assert.equal(env.calls.filter(x=>x==="events").length,1);
   assert.ok(env.calls.includes("events/1"));
   assert.ok(env.calls.includes("events/stats"));

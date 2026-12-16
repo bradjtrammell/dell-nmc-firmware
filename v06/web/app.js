@@ -4,10 +4,21 @@
  * All externally sourced strings enter the DOM through textContent. */
 (function () {
   const groups = [
-    ["UPS", [["properties","UPS Properties"],["control","UPS Control"],["schedule","Weekly Schedule"],["shutdown","Shutdown Parameters"]]],
-    ["Logs and Notification", [["measurements","Measurements"],["events","Event Log"],["system-log","System Log"],["email","Email Notification"]]],
-    ["Settings", [["network","Network"],["system","System"],["applications","Notified Applications"],["access","Access Control"],["snmp","SNMP"],["time","Time"],["firmware","Firmware Upload"]]]
+    ["Power monitoring", [["properties","Overview"],["measurements","Measurements"],["outlets","Output groups"],["events","Event history"],["system-log","System log"]]],
+    ["UPS operations", [["control","UPS control"],["schedule","Weekly schedule"],["shutdown","Shutdown parameters"]]],
+    ["Configuration", [["email","Notification center"],["network","Network"],["system","System"],["applications","Shutdown clients"],["access","Access control"],["snmp","SNMP"],["time","Time & NTP"],["firmware","Firmware updates"]]]
   ];
+  const icons={
+    properties:"M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",measurements:"M3 3v18h18M6 15l4-4 4 3 6-7",outlets:"M8 3v6m8-6v6M6 9h12v4a6 6 0 0 1-12 0zM12 19v3",events:"M4 5h16v16H4zM8 2v6m8-6v6M4 10h16", "system-log":"M5 3h14v18H5zM8 7h8M8 11h8m-8 4h5",control:"M12 2v10M7 5a8 8 0 1 0 10 0",schedule:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l4 2",shutdown:"M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6",email:"M3 5h18v14H3zM3 5l9 8 9-8",network:"M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",system:"M3 4h18v7H3zM3 13h18v7H3zM6 7h2m-2 9h2",applications:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-3a7 7 0 0 1 14 0v3M17 3a4 4 0 0 1 0 8m1 3a6 6 0 0 1 4 6",access:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3",snmp:"M4 20v-4m5 4v-8m5 8V8m5 12V3",time:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l4 2",firmware:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",zap:"M13 2 4 14h7l-1 8 10-12h-8z",battery:"M3 7h16v10H3zM21 10v4M11 8l-3 5h4l-1 3"
+  };
+  function svgEl(tag,attrs){
+    const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n;
+  }
+  function icon(key){
+    const svg=svgEl("svg",{viewBox:"0 0 24 24",class:"nav-icon","aria-hidden":"true",fill:"none",stroke:"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round"});
+    svg.appendChild(svgEl("path",{d:icons[key]||icons.system}));return svg;
+  }
   const pageMap = new Map();
   const nav = document.getElementById("navigation");
   const view = document.getElementById("view");
@@ -176,51 +187,100 @@
   function readOnlyMessage() {
     return notice("Read-only firmware service","The current native API has no authenticated mutation endpoint for this operation. The control is intentionally disabled; it is not a successful or simulated action.","info");
   }
-  function renderOverview(summary) {
-    const container=element("div");
-    const status=summary.status;
-    const measures=summary.measurements;
-    const outlets=summary.outlets;
-    add(container,title("UPS Properties","Power and battery overview, measurement quality, device identity, and independently reported outlet states."));
-    if(!status){
-      add(container,notice("Verified measurements unavailable","The monitoring API did not provide a valid UPS status response. No sample values will be substituted.","error"));
+  function gauge(label,value,color){
+    const dial=element("div","instrument-dial"),valid=Number.isFinite(value)&&value>=0&&value<=100;
+    const svg=svgEl("svg",{viewBox:"0 0 120 104","aria-hidden":"true"});
+    const path="M23 87A48 48 0 1 1 97 87";
+    svg.appendChild(svgEl("path",{d:path,class:"gauge-track",pathLength:"100"}));
+    if(valid&&value>0)svg.appendChild(svgEl("path",{d:path,class:"gauge-arc "+color,pathLength:"100","stroke-dasharray":value+" 100"}));
+    const labelBox=element("div","gauge-label");
+    add(labelBox,node("strong",valid?value+"%":"—"),node("span",label));
+    add(dial,svg,labelBox);dial.setAttribute("aria-label",label+": "+(valid?value+" percent":"Unavailable"));
+    const scale=element("div","gauge-scale");add(scale,node("span","0%"),node("span","100%"));add(dial,scale);
+    return dial;
+  }
+  function runtimeText(seconds){
+    return Number.isFinite(seconds)&&seconds>=0?Math.floor(seconds/60)+"m "+Math.floor(seconds%60)+"s":"Unavailable";
+  }
+  function routeLink(label,route){const a=node("a",label,"text-link");a.href="#"+route;return a;}
+  function dashboardSection(label,route){
+    const box=element("section","dashboard-panel"),head=element("div","dashboard-heading");
+    add(head,node("h2",label),route?routeLink("View all",route):null);add(box,head);return box;
+  }
+  function overviewTrend(history){
+    const box=element("div","trend");
+    if(!history||history.samples.length<2) {
+      add(box,node("p","Not enough verified historical readings to plot a trend.","empty-trend"));return box;
     }
-    const metrics=element("div","metrics");
-    add(metrics,
-      metric("Battery capacity",status?valueOrDash(status.batteryPercent,"%"):"—","Remaining charge"),
-      metric("Estimated runtime",status?scaledValue(status.estimatedRuntimeSeconds,60," min",true):"—","At current reported load"),
-      metric("Output load",status?valueOrDash(status.loadPercent,"%"):"—","UPS capacity"),
-      metric("Power source",status?String(status.powerSource||"Unavailable"):"—","Verified UPS state"));
-    container.appendChild(metrics);
-    add(container,section("Electrical power path","Values from the management API, not local calculations."));
-    const power=element("div","power-flow");
-    const input=element("div","power-node");
-    add(input,node("span","INPUT"),node("strong",measures?scaledValue(measures.inputVoltage?.valueDecivolts,10," V"):"—"),node("small","Utility input voltage"));
-    const ups=element("div","power-node central");
-    const rack=element("img","rack-illustration");
-    rack.src="/ups-rack.webp";rack.alt="Illustration of a rackmount UPS";
-    add(ups,rack,node("span","UPS SYSTEM"),node("strong",status?"UPS operating":"Not connected"),node("small",status?"Battery present: "+String(status.batteryPresent):"Telemetry unavailable"));
-    const output=element("div","power-node");
-    add(output,node("span","OUTPUT"),node("strong",measures?scaledValue(measures.outputVoltage?.valueDecivolts,10," V"):"—"),node("small","Load-side voltage"));
-    add(power,input,element("span","power-arrow"),ups,element("span","power-arrow"),output);
-    container.appendChild(power);
-    add(container,section("Device identity and output configuration"));
-    const device=summary.device||{};
-    const propertiesList=[
-      ["Management firmware",String(device.firmwareVersion||"Unknown")],
-      ["Platform",String(device.platform||"Unknown")],
-      ["Data source",status?(status.simulated?"Simulator":"Native"):"Unavailable"],
-      ["API protocol",summary.capabilities?String(summary.capabilities.transport||"Unknown"):"Unknown"],
-      ["Configuration writes",summary.capabilities?.configurationWritable?"Enabled":"Unavailable"],
-      ["Firmware installation",summary.capabilities?.firmwareInstall?"Enabled":"Unavailable"]
+    const samples=history.samples.slice().reverse();
+    const svg=svgEl("svg",{viewBox:"0 0 600 152",role:"img","aria-label":"Retained verified UPS load and battery percentage readings, oldest to newest"});
+    for(let i=0;i<=4;i++){
+      const y=12+i*30;
+      svg.appendChild(svgEl("path",{d:"M38 "+y+"H590",class:"trend-grid"}));
+      const tick=svgEl("text",{x:"31",y:y+4,"text-anchor":"end",class:"trend-tick"});
+      tick.textContent=(100-i*25)+"%";svg.appendChild(tick);
+    }
+    for(const [key,cls] of [["loadPercent","load"],["batteryPercent","battery"]]){
+      let d="";
+      samples.forEach((row,i)=>{
+        const x=38+552*i/(samples.length-1),y=132-1.2*row[key];
+        d+=(i===0||row.gapBefore?"M":"L")+x.toFixed(1)+" "+y.toFixed(1);
+      });
+      svg.appendChild(svgEl("path",{d,class:"trend-line "+cls}));
+    }
+    add(box,svg);const key=element("div","trend-key");
+    add(key,node("span","Load","load"),node("span","Battery","battery"));add(box,key);
+    add(box,node("p","Verified retained samples · "+(history.meta.live?"Live source":"Earlier readings")+(history.meta.persistent?"":" · Volatile storage"),"trend-note"));
+    return box;
+  }
+  function renderOutletList(summary){
+    const outlets=summary.outlets;
+    if(!outlets||!Array.isArray(outlets.outlets))return notice("Outlet state unavailable","The API has not returned an outlet inventory.","error");
+    return table(["Output","State","Switchable","Control"],outlets.outlets.map(o=>[o.label||"Output "+o.id,o.state||"Unknown",o.switchable?"Yes":"No",statusTag(o.controlEnabled?"Enabled":"Unavailable",o.controlEnabled?"ok":"warning")]));
+  }
+  function renderOutlets(summary){
+    const box=element("div");
+    add(box,title("Output groups","Individually reported UPS output and load segment states."),renderOutletList(summary),routeLink("Open UPS control","control"));
+    return box;
+  }
+  function renderOverview(summary,history,events){
+    const container=element("div","overview");
+    const status=summary.status,measures=summary.measurements,device=summary.device||{};
+    add(container,title("UPS overview",device.platform||"H910P Management Card"));
+    const hero=element("section","dashboard-panel overview-hero"),grid=element("div","overview-grid");
+    const left=element("div","overview-device"),rack=element("img","rack-illustration");
+    rack.src="/ups-rack.webp";rack.alt="Illustration of a rackmount UPS";add(left,rack);
+    const power=element("div","overview-power");
+    const flow=[
+      ["zap","Utility input",measures?scaledValue(measures.inputVoltage?.valueDecivolts,10," V"):"Unavailable"],
+      ["battery","Battery",status?.batteryPresent===true?valueOrDash(status.batteryPercent,"%"):status?.batteryPresent===false?"Not present":"Unavailable"],
+      ["outlets","Output",measures?scaledValue(measures.outputVoltage?.valueDecivolts,10," V"):"Unavailable"]
     ];
-    add(container,properties(propertiesList));
-    add(container,section("Load segment status","Individual load segments are read-only until a qualified control backend exists."));
-    if(outlets&&Array.isArray(outlets.outlets)){
-      add(container,table(["Output","State","Switchable","Control"],outlets.outlets.map(o=>[o.label||"Output "+o.id,
-       o.state||"Unknown",o.switchable?"Yes":"No",statusTag(o.controlEnabled?"Enabled":"Unavailable",o.controlEnabled?"ok":"warning")])));
-    }else add(container,notice("Outlet state unavailable","The API has not returned an outlet inventory.","error"));
-    return container;
+    flow.forEach((entry,i)=>{
+      if(i)add(power,element("span","flow-wire "+(status?.powerSource==="utility"||(i===2&&status?.powerSource==="battery")?"active":"")));
+      const n=element("div","flow-node n"+i),circle=element("div","flow-icon");
+      add(circle,icon(entry[0]));add(n,circle,node("span",entry[1]),node("strong",entry[2]));add(power,n);
+    });
+    add(left,power);
+    const right=element("div","overview-instruments"),dials=element("div","instrument-dials");
+    add(dials,gauge("Load",status?.loadPercent,"load"),gauge("Battery",status?.batteryPresent===false?null:status?.batteryPercent,"battery"));
+    const metrics=element("div","overview-metrics");
+    add(metrics,metric("Remaining runtime",runtimeText(status?.estimatedRuntimeSeconds),"At reported load"),metric("Delivered power","Unavailable","Not reported by native API"));
+    add(right,dials,metrics);add(grid,left,right);add(hero,grid);
+    const mode=status?.powerSource==="utility"?"Utility power present":status?.powerSource==="battery"?"Running on battery":"UPS telemetry unavailable";
+    const strip=element("div","overview-status "+(status?.powerSource==="utility"?"good":status?.powerSource==="battery"?"warning":"error"));
+    add(strip,node("strong",mode),node("span",status?.simulated?"Simulated source":status?"Reported by native API":"No verified status"));
+    add(hero,strip);add(container,hero);
+    const lower=element("div","overview-lower"),trend=dashboardSection("Power history","measurements"),recent=dashboardSection("Recent events","events");
+    add(trend,overviewTrend(history));
+    if(events?.all.length){
+      add(recent,table(["Event","Severity","Boot uptime"],events.all.slice(0,5).map(e=>[e.message||e.code||"Unknown event",statusTag(e.severity||"unknown",e.severity==="error"?"error":e.severity==="warning"?"warning":""),valueOrDash(e.monotonicMs," ms")])));
+    }else add(recent,node("p","No event records available.","empty-trend"));
+    add(lower,trend,recent);add(container,lower);
+    const outs=dashboardSection("Output groups","outlets");add(outs,renderOutletList(summary));add(container,outs);
+    const details=dashboardSection("Device information","system");
+    add(details,properties([["Management firmware",device.firmwareVersion||"Unknown"],["Platform",device.platform||"Unknown"],["Data source",status?(status.simulated?"Simulator":"Native"):"Unavailable"],["API protocol",summary.capabilities?.transport||"Unknown"],["Configuration writes",summary.capabilities?.configurationWritable?"Enabled":"Unavailable"],["Firmware installation",summary.capabilities?.firmwareInstall?"Enabled":"Unavailable"]]));
+    add(container,details);return container;
   }
   function renderMeasurements(summary,history) {
     const container=element("div");
@@ -253,7 +313,7 @@
       metric("Peak load",valueOrDash(maxLoad,"%"),"Retained history"));
     container.appendChild(counters);
     if(samples.length){
-      const note=element("p","label","Blue = battery capacity; amber = UPS load. Horizontal order is oldest to newest. A vertical separator marks a reconnection.");
+      const note=element("p","label","Green = battery capacity; blue = UPS load. Horizontal order is oldest to newest. A vertical separator marks a reconnection.");
       container.appendChild(note);
       const chart=element("div","history-chart");
       chart.setAttribute("aria-hidden","true");
@@ -1709,7 +1769,7 @@
       nav.appendChild(heading);
       group[1].forEach(entry=>{
         pageMap.set(entry[0],entry[1]);
-        const link=node("a",entry[1]);
+        const link=element("a");add(link,icon(entry[0]),node("span",entry[1]));
         link.href="#"+entry[0];
         link.dataset.page=entry[0];
         nav.appendChild(link);
@@ -1748,7 +1808,11 @@
       sourceInfo(summary);
       if(summary.fatal){renderFatal("The /api/v1/health request did not succeed.");return;}
       let content;
-      if(page==="properties")content=renderOverview(summary);
+      if(page==="properties"){
+        const [history,events]=await Promise.allSettled([loadMeasurementHistory(signal),loadEventHistory(signal)]);
+        if(signal.aborted||generation!==state.generation)return;
+        content=renderOverview(summary,history.status==="fulfilled"?history.value:null,events.status==="fulfilled"?events.value:null);
+      }else if(page==="outlets")content=renderOutlets(summary);
       else if(page==="measurements"){
         let history=null;
         try{
