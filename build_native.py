@@ -240,6 +240,8 @@ def source_blob(application: bytes) -> tuple[str, str, bytes]:
         if name == 'ui-console.js':
             logo = quote((SRC / 'dell-white.svg').read_text('utf-8'),safe="/=:;,+-_.!~*'()")
             script += '\nU.embedLogo("data:image/svg+xml,' + logo + '");U.installConsole();'
+            rack = base64.b64encode((SRC / 'ups-rack.webp').read_bytes()).decode('ascii')
+            script += '\nU.rackImage="data:image/webp;base64,' + rack + '";'
         js_files.append(script.replace("\n", ""))
     scripts = minify_js('\n'.join([firmware_schema_source(application)] + js_files))
     content = (css + '\0' + scripts).encode('utf-8')

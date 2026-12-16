@@ -45,6 +45,7 @@ build() {
     python3 -m unittest test_auth_credentials.py
     node test_session_restore.js
     node test_schema_contract.js
+    node test_redesign_contract.js
     python3 build_native.py > build/build.log
     tail -n 40 build/build.log'
 

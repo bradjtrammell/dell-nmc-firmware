@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.11-beta.4 — Dell enterprise console redesign (experimental)
+
+- Approved compact charcoal masthead with the original Dell logo, light sidebar and unified live UPS instruments. All 15 routes, OEM commands, configuration fields, authentication/session fixes and notification integrations remain intact.
+- Overview includes load and battery gauges, power path, runtime, delivered power, frequency, recent events and outlet states. Historical chart uses only the existing bounded live samples; the rackmount image is an illustration, not hardware identification. No per-outlet power values are invented.
+- Responsive layouts, direct keyboard navigation, existing confirmation flows and unavailable/error states retained. Source and browser regression tests included; physical firmware qualification remains required.
+
 ## Unreleased — Access control, session and device-configuration fixes
 
 Verified against the card's real configuration schema (`docs/v06-oem-capability-inventory.json`); not yet verified on hardware.

@@ -11,7 +11,7 @@ U.render=function(navigate){
  }
  var s=U.stateText(),state=document.getElementById('live-state'),sync=document.getElementById('sync-time');
  if(state)state.innerHTML='<i class="live-led '+s[1]+'"></i>'+U.esc(s[0]);
- if(sync)sync.textContent='Updated '+U.time();
+ if(sync)sync.textContent='Updated '+U.time();var model=document.getElementById('rail-model');if(model)model.textContent=U.deviceName();
  U.updateActivity();
  var v=document.getElementById('view');
  var views={overview:U.overview,electrical:U.electrical,outlets:U.outlets,events:U.eventsView,system:U.systemView,controls:U.controlsView};
@@ -32,7 +32,7 @@ U.render=function(navigate){
    }
   }
  }
- app.querySelectorAll('[data-page]').forEach(function(b){var active=b.dataset.page===U.page;b.setAttribute('aria-current',active?'page':'false');b.classList.toggle('is-active',active)});
+ app.querySelectorAll('#sidebar [data-page]').forEach(function(b){var active=b.dataset.page===U.page;b.setAttribute('aria-current',active?'page':'false');b.classList.toggle('is-active',active)});
  var crumb=app.querySelector('.breadcrumbs strong');if(crumb)crumb.textContent=U.pageInfo(U.page)[1];
  if(navigate){var title=v&&v.querySelector('h1');if(title)title.focus({preventScroll:true})}
 };
