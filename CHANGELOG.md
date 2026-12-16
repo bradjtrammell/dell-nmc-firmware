@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Access control and session fixes
+
+- Sign-in now proves a login: a deliberately wrong login must be refused by the probed resource before the real one is accepted, so a resource that is not enforcing authentication can no longer approve any username/password. Falls back to a second protected resource; refuses sign-in if none enforce it.
+- Changing the manager login or password no longer reports failure and leaves the UI on a dead session; the UI returns to sign-in and asks for the new login. Any mid-session 401 now does the same instead of showing a permanent error.
+- The username is kept after a rejected sign-in.
+- Lock and session loss also clear loaded settings, power groups, open dialogs and the relay token.
+- Access control now includes SSL/TLS, certificate, passphrase and manager settings; Time settings are recognised. Every management page offers an Open original Dell page link for functions the card's settings catalog does not expose.
+- Removed dead code and trimmed copy to keep the payload no larger than 0.5.10.
+
 ## 0.5.10 — Tab session continuity and XML transport reliability (experimental)
 
 - Restored authentication across a same-tab refresh by saving the NMC Basic header in tab-scoped browser storage and revalidating it before showing controls.

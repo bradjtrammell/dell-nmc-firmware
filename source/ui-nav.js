@@ -16,9 +16,7 @@ U.render=function(navigate){
  var v=document.getElementById('view');
  var views={overview:U.overview,electrical:U.electrical,outlets:U.outlets,events:U.eventsView,system:U.systemView,controls:U.controlsView};
  if(v){
-  var isDynamic=true;
-  var shouldUpdate=navigate||isDynamic;
-  if(shouldUpdate){
+  {
    var html=(views[U.page]||U.management)();
    /* No destruction of focus, selection or scroll when the view is unchanged. */
    if(navigate||v.__renderedHtml!==html){
@@ -46,6 +44,5 @@ U.click=function(e){
  if(e.target.closest('#load-identity')){U.loadIdentity();return}
  if(e.target.closest('#load-config')){U.loadConfig();return}
  var power=e.target.closest('[data-power]');if(power){var parts=power.dataset.power.split(':');U.sendPower(Number(parts[0]),parts[1]);return}
- var save=e.target.closest('[data-save]');if(save){U.saveConfig(Number(save.dataset.save));return}
  if(e.target.closest('#menu-toggle')){var rail=document.getElementById('sidebar'),open=rail.classList.toggle('open');document.getElementById('menu-toggle').setAttribute('aria-expanded',String(open))}
 };

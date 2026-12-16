@@ -17,7 +17,7 @@ U.configFromCatalog=function(){
 U.configDoc=function(xml){
  var doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.querySelector('parsererror'))throw Error('Configuration endpoint did not return a valid XML descriptor');
- var groups=[];
+ var groups=[];U.power.groups=U.powerGroups(doc);
  Array.from(doc.getElementsByTagName('GROUP')).forEach(function(group){
   if(group.getAttribute('hidden')==='TRUE')return;
   var fields=Array.from(group.getElementsByTagName('ITEM')).filter(function(el){
@@ -69,13 +69,6 @@ U.configValidate=function(f,value){
  * Never mix these imperative commands into ordinary editable configuration. */
 U.power={groups:[],busy:false,message:'',error:''};
 U.powerGroups=function(doc){var groups=[];Array.from(doc.getElementsByTagName('GROUP')).forEach(function(g){var m=(g.getAttribute('id')||'').match(/^Control\.Outlet\[(\d+)\]$/);if(!m)return;var cmds={};Array.from(g.getElementsByTagName('ITEM')).forEach(function(el){var name=el.getAttribute('object')||'',act=name.match(/^System\.Outlet\[(\d+)\]\.(OffDelay|OnDelay|Toggle)$/);if(act&&act[1]===m[1]&&el.getAttribute('access')==='RW')cmds[act[2]]=name});if(Object.keys(cmds).length)groups.push({number:Number(m[1]),commands:cmds})});return groups};
-var U_originalConfigDoc=U.configDoc;
-U.configDoc=function(xml){
- var d=new DOMParser().parseFromString(xml,'application/xml');
- if(d.querySelector('parsererror'))throw Error('Invalid device settings XML');
- U.power.groups=U.powerGroups(d);
- return U_originalConfigDoc(xml);
-};
 U.controlsView=function(){var groups=U.power.groups;
  return U.heading('PROTECTED POWER CONTROL','UPS control','Native power controls using the original Dell controller commands.')+U.warning()+
  (U.power.error?'<div class="notice error" role="alert">'+U.ico('alert')+U.esc(U.power.error)+'</div>':'')+

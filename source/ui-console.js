@@ -8,24 +8,24 @@ U.eventSearch='';
 U.eventLevel='all';
 U.editor=null;
 U.consoleMeta={
- network:['Network configuration','Addressing, interfaces and name resolution','network','Current address, DNS, gateways and DHCP are provided by the NMC. Saving a network change may end this session.'],
- notification:['Notification delivery','Email relay and event recipients','mail','Manage email recipients and notification destinations.'],
- schedule:['Weekly schedule','Scheduled UPS operations','calendar','Schedule controls are displayed only when the firmware advertises editable schedule objects.'],
- shutdown:['Shutdown parameters','Grace periods and shutdown coordination','sliders','Changes here can affect the power-down sequence. Review each setting before applying.'],
- clients:['Shutdown clients','Network shutdown coordination','users','Client settings depend on the configured shutdown agents and the card’s firmware capabilities.'],
- access:['Access & security','Administrator and management access','lock','Review credentials and access policy before changing them. Secrets are never displayed.'],
- snmp:['SNMP management','Monitoring agents and trap destinations','signal','Keep monitoring available while editing community or trap destinations.'],
- time:['Time & synchronization','Local clock and NTP settings','clock','Clock accuracy matters for event timestamps and scheduled shutdowns.']
+ network:['Network configuration','Addressing, interfaces and name resolution','network','Saving a network change may end this session.'],
+ notification:['Notification delivery','Email relay and event recipients','mail','Manage notification destinations.'],
+ schedule:['Weekly schedule','Scheduled UPS operations','calendar','Shown only when the card advertises editable schedule objects.'],
+ shutdown:['Shutdown parameters','Grace periods and shutdown coordination','sliders','These settings affect the power-down sequence.'],
+ clients:['Shutdown clients','Network shutdown coordination','users','Depends on configured shutdown agents.'],
+ access:['Access & security','Administrator and management access','lock','Secrets are never displayed. Changing the login ends this session.'],
+ snmp:['SNMP management','Monitoring agents and trap destinations','signal','Keep monitoring reachable while editing these.'],
+ time:['Time & synchronization','Local clock and NTP settings','clock','Clock accuracy affects event timestamps and schedules.']
 };
 U.pretty=function(name){return String(name||'').replace(/^System\./,'').replace(/\[([0-9]+)\]/g,' $1 ').replace(/([A-Za-z])([0-9]+)/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._]/g,' ').replace(/\s+/g,' ').trim().replace(/\b(Dhcp|Dns|Smtp|Snmp|Ntp|Ip|Mac|Ups|Url|Id)\b/g,function(s){return s.toUpperCase()})};
 U.fieldCategory=function(name,group){
  var s=(name+' '+group).toLowerCase();
  if(/(smtp|mail|notify|notification|recipient|alert|email)/.test(s))return 'notification';
  if(/(snmp|trap|community|networkmanagementsystem)/.test(s))return 'snmp';
- if(/(ntp|timezone|time.zone|clock|timeserver|datetime)/.test(s))return 'time';
+ if(/(ntp|timezone|time.zone|clock|timeserver|datetime|(^|\.)time(\.|\s|$))/.test(s))return 'time';
  if(/(weekly|schedule|calendar)/.test(s))return 'schedule';
  if(/(shutdown|client|agent|grace|autostart)/.test(s))return /clientcfg|client|agent/.test(s)?'clients':'shutdown';
- if(/(password|security|login|access|auth|user|https|ssh|telnet|session)/.test(s))return 'access';
+ if(/(password|security|login|access|auth|user|https|ssh|telnet|session|ssl|tls|cert|passphrase|pem|manager|privatekey)/.test(s))return 'access';
  if(/(network|ethernet|ipv4|ipv6|ipaddress|gateway|netmask|subnet|dns|dhcp|hostname|domain|tcpport)/.test(s))return 'network';
  return 'system';
 };
@@ -33,15 +33,15 @@ U.configFor=function(page){return (U.config.groups||[]).map(function(g){return {
  name:g.name,fields:g.fields.filter(function(f){return U.fieldCategory(f.name,g.name)===page})
  }}).filter(function(g){return g.fields.length})};
 U.fieldHelp=function(f){var n=f.name.toLowerCase();
- if(/password|token|community|secret/.test(n))return 'Sensitive value. Existing credentials are never shown.';
- if(/dhcp/.test(n))return 'Let the network provide addressing automatically.';
- if(/gateway/.test(n))return 'Router used to reach destinations outside the subnet.';
+ if(/password|token|community|secret/.test(n))return 'Sensitive value, never shown.';
+ if(/dhcp/.test(n))return 'Automatic addressing.';
+ if(/gateway/.test(n))return 'Router for off-subnet traffic.';
  if(/mask|subnet/.test(n))return 'IPv4 subnet mask for this interface.';
- if(/dns/.test(n))return 'Name resolution for hostnames and notification endpoints.';
- if(/smtp|mailserver/.test(n))return 'Mail relay used by the card’s built-in notification engine.';
- if(/recipient|emailaddress/.test(n))return 'Destination for selected UPS events.';
- if(/ntp/.test(n))return 'Time server used to synchronize event timestamps.';
- if(/shutdown|delay|timer/.test(n))return 'Review the operating consequences before changing this delay.';
+ if(/dns/.test(n))return 'Name resolution.';
+ if(/smtp|mailserver/.test(n))return 'Mail relay for notifications.';
+ if(/recipient|emailaddress/.test(n))return 'Receives selected UPS events.';
+ if(/ntp/.test(n))return 'Time synchronization server.';
+ if(/shutdown|delay|timer/.test(n))return 'Affects shutdown timing.';
  if(f.restart)return 'Saving may restart the NMC network service.';
  return 'This setting is managed by the device.';
 };
@@ -56,16 +56,16 @@ U.fieldInput=function(f,value){var type=f.type||'',kind=type.split(':')[0];var l
 U.configToolbar=function(){return '<div class="settings-toolbar"><label class="search-field">'+U.ico('chart')+'<span class="sr-only">Search settings</span><input id="settings-search" type="search" placeholder="Search available device settings" value="'+U.esc(U.config.search)+'" autocomplete="off" aria-label="Search available device settings"></label><button id="load-config" type="button" class="btn btn-quiet" '+(U.config.busy?'disabled':'')+'>'+U.ico('refresh')+(U.config.busy?'Reading card…':'Refresh settings')+'</button></div>'};
 U.configView=function(page){if(page==='notification')return U.notificationView();var meta=U.consoleMeta[page]||['Device settings','Available settings','sliders',''],groups=U.configFor(page),count=0;
  U.configFieldMap={};
- var head=U.heading('MANAGEMENT / '+page.toUpperCase(),meta[0],meta[1])+U.warning();
+ var head=U.heading('MANAGEMENT / '+page.toUpperCase(),meta[0],meta[1])+U.warning(),native=U.pageInfo(page)[5];
  var info='<div class="section-lead">'+U.ico(meta[2])+'<p>'+U.esc(meta[3])+'</p></div>';
  var notice=(U.config.warning?'<div class="notice info" role="status">'+U.ico('info')+'<span>'+U.esc(U.config.warning)+'</span></div>':'')+(U.config.error?'<div class="notice error" role="alert">'+U.ico('alert')+'<span>'+U.esc(U.config.error)+'</span></div>':'')+(U.config.message?'<div class="notice info" role="status">'+U.ico('check')+'<span>'+U.esc(U.config.message)+'</span></div>':'');
  var content='';
  if(U.config.busy&&!U.config.loaded)content='<div class="loading-lines" role="status">'+U.ico('refresh')+'<strong>Reading configuration from the NMC…</strong><p>Discovering the controls supported by this firmware.</p></div>';
- else if(!U.config.loaded)content='<div class="empty-state">'+U.ico('network')+'<strong>Waiting for device settings</strong><p>Select Refresh settings to try again.</p></div>';
+ else if(!U.config.loaded)content='<div class="empty-state">'+U.ico('network')+'<strong>Waiting for device settings</strong><p>Select Refresh settings to retry.</p></div>';
  else if(!groups.length)content='<div class="empty-state">'+U.ico('info')+'<strong>No settings available for this section</strong><p>The device has not provided editable settings for this section. Try refreshing the device configuration.</p></div>';
  else content=groups.map(function(g){return '<section class="setting-section" aria-label="'+U.esc(U.pretty(g.name))+'"><div class="setting-section-head"><h2>'+U.esc(U.pretty(g.name))+'</h2><span>'+g.fields.length+' settings</span></div>'+g.fields.map(function(f){var id=count++;U.configFieldMap[id]=f;var label=U.pretty(f.name);return '<div class="setting-row" data-search="'+U.esc((label+' '+g.name+' '+U.fieldValue(f)).toLowerCase())+'"><div class="setting-copy"><strong>'+U.esc(label)+'</strong><p>'+U.esc(U.fieldHelp(f))+'</p></div><div class="setting-actions"><span class="setting-current" title="Current NMC value">'+U.esc(U.fieldValue(f))+'</span><button type="button" class="btn btn-quiet" data-edit="'+id+'" '+(U.config.saving?'disabled':'')+' aria-label="Edit '+U.esc(label)+'">Edit '+U.ico('arrow')+'</button></div></div>'}).join('')+'</section>'}).join('');
  var desc='<div class="inline-summary"><strong>'+count+'</strong><span>editable settings discovered</span><i></i><span>Changes require review and confirmation from the device</span></div>';
- return head+info+notice+U.configToolbar()+desc+content;
+ return head+info+notice+U.configToolbar()+desc+content+(native?'<div class="section-actions">'+U.nativeLink(native,'Open original Dell page')+'</div>':'');
 };
 U.editorBody=function(f,index){return '<div class="editor-top">'+U.ico('sliders')+'<div><span>MANAGEMENT SETTING</span><h2 id="editor-title">'+U.esc(U.pretty(f.name))+'</h2></div></div><p class="editor-help">'+U.esc(U.fieldHelp(f))+'</p><div class="editor-current"><span>Current value</span><strong>'+U.esc(U.fieldValue(f))+'</strong></div><form id="editor-form"><label for="editor-value">New value</label>'+U.fieldInput(f,U.fieldMasked(f)?'':U.config.values[f.name])+'<small>'+U.esc(f.type)+(f.restart?' · Card restart may be required':'')+'</small><p class="editor-error" role="alert" id="editor-error" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="editor-cancel">Cancel</button><button type="submit" class="btn btn-primary" id="editor-next">Review change '+U.ico('arrow')+'</button></div></form>'};
 U.editSetting=function(index){var f=U.configFieldMap[index],dialog=document.getElementById('setting-dialog');if(!f||!dialog||U.config.saving)return;if(!U.config.valuesLive){U.config.error='Editing is disabled until the card supplies live configuration values. No changes were submitted.';U.render(false);return}
@@ -78,7 +78,7 @@ U.reviewEdit=function(){if(!U.editor)return;var f=U.editor.field,input=document.
 U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.saving)return;var f=ed.field,value=ed.value;
  var xml='<?xml version="1.0"?><SET_OBJECT><OBJECT name="'+U.esc(f.name)+'">'+U.esc(value)+'</OBJECT></SET_OBJECT>';
  var data=new FormData();data.append('objectList',new File([xml],'Configuration.xml',{type:'application/xml'}));
- U.config.saving=f.name;U.config.error='';U.config.message='';
+ U.config.saving=f.name;U.config.error='';U.config.message='';U.credentialChange=/security|manager|admin|access/i.test(f.name)&&/login|user|passw/i.test(f.name);
  var apply=document.getElementById('editor-apply');if(apply){apply.disabled=true;apply.textContent='Applying…'}
  U.request('/Forms/set_obj_2',{method:'POST',body:data},15000).then(function(){
   return U.request('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(f.name)},10000)
@@ -86,14 +86,14 @@ U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.sav
   if(U.fieldMasked(f)){U.config.message='Credential submitted to NMC. The card masks readback; verify authentication before ending this session.';return}
   if(String(actual)!==value)throw Error('Readback differs from the requested value; change not verified');
   U.config.values[f.name]=actual;U.config.message=U.pretty(f.name)+' updated. The device confirmed the change.';
- }).catch(function(e){U.config.error='Update not confirmed: '+e.message}).finally(function(){U.config.saving='';U.editor=null;var dialog=document.getElementById('setting-dialog');if(dialog)dialog.close();U.render(false)});
+ }).catch(function(e){if(U.auth.header)U.config.error='Update not confirmed: '+e.message}).finally(function(){U.credentialChange=false;U.config.saving='';U.editor=null;var dialog=document.getElementById('setting-dialog');if(dialog)dialog.close();U.render(false)});
 };
 U.searchSettings=function(text){U.config.search=text;var rows=Array.from(document.querySelectorAll('.setting-row'));var q=text.toLowerCase().trim();rows.forEach(function(row){row.hidden=!!q&&!row.dataset.search.includes(q)});document.querySelectorAll('.setting-section').forEach(function(group){group.hidden=!Array.from(group.querySelectorAll('.setting-row')).some(function(r){return !r.hidden})});};
 U.eventsView=function(){var has=U.events.length;
  var rows=U.events.map(function(raw,i){var entry=String(raw),severity=/fail|critical|alarm|low battery|fault/i.test(entry)?'critical':/warning|battery|shutdown|disconnect/i.test(entry)?'warning':'information';var m=entry.match(/^([^,]+),(.+)$/),time=m?m[1].replace(/^"|"$/g,'').trim():'',detail=m?m[2].trim():entry;
  return '<tr class="event-table-row" data-event="'+U.esc(entry.toLowerCase())+'" data-level="'+severity+'"><td><span class="event-level '+severity+'">'+U.esc(severity)+'</span></td><td class="event-detail">'+U.esc(detail)+'</td><td>'+U.esc(time||'NMC log')+'</td><td class="event-count">'+(i+1)+'</td></tr>'}).join('');
- return U.heading('EVENTS / HISTORY','Event history','Search and review events recorded by the card—not merely events observed in this browser.')+U.warning()+
- '<div class="event-summary"><div>'+U.ico('activity')+'<span><strong>'+has+'</strong> recent events</span></div><span>'+U.esc(U.eventsBusy?'Loading from card…':U.eventsError||'Sourced from the NMC event log')+'</span></div><section class="panel wide"><div class="section-title"><div><h2>Recorded activity</h2><p>Event severity is inferred from recorded message text</p></div><button type="button" class="btn btn-quiet" id="load-events" '+(U.eventsBusy?'disabled':'')+'>'+U.ico('refresh')+'Refresh log</button></div>'+
+ return U.heading('EVENTS / HISTORY','Event history','Events recorded by the card.')+U.warning()+
+ '<div class="event-summary"><div>'+U.ico('activity')+'<span><strong>'+has+'</strong> recent events</span></div><span>'+U.esc(U.eventsBusy?'Loading from card…':U.eventsError||'Sourced from the NMC event log')+'</span></div><section class="panel wide"><div class="section-title"><div><h2>Recorded activity</h2><p>Severity inferred from message text</p></div><button type="button" class="btn btn-quiet" id="load-events" '+(U.eventsBusy?'disabled':'')+'>'+U.ico('refresh')+'Refresh log</button></div>'+
  '<div class="event-tools"><label class="search-field">'+U.ico('chart')+'<span class="sr-only">Search event messages</span><input id="event-search" type="search" placeholder="Search event messages" value="'+U.esc(U.eventSearch)+'"></label><label class="sr-only" for="event-level">Severity filter</label><select id="event-level"><option value="all">All severity</option><option value="critical" '+(U.eventLevel==='critical'?'selected':'')+'>Critical</option><option value="warning" '+(U.eventLevel==='warning'?'selected':'')+'>Warning</option><option value="information" '+(U.eventLevel==='information'?'selected':'')+'>Information</option></select></div>'+
  (has?'<div class="table-scroll"><table class="events-table"><thead><tr><th>Level</th><th>Event</th><th>Recorded</th><th>#</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty-state">'+U.ico('calendar')+'<strong>'+U.esc(U.eventsBusy?'Reading event history…':U.eventsError?'Unable to read event history':'No events returned')+'</strong><p>'+U.esc(U.eventsError||'Use Refresh log to query the device again.')+'</p></div>')+'</section><div class="section-actions"><button type="button" class="btn btn-quiet" id="export-events">'+U.ico('upload')+'Download event CSV</button></div>';
 };

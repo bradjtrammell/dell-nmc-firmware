@@ -28,6 +28,7 @@ function createSession(storage, valid = true) {
       assert.equal(options.credentials, 'omit');
       assert.equal(options.redirect, 'error');
       assert.match(options.headers.Authorization, /^Basic /);
+      if (options.headers.Authorization === 'Basic Ym9ndXM6Ym9ndXM=') return Promise.resolve({status: 401, ok: false});
       prompts++;
       return Promise.resolve({status: valid ? 200 : 401, ok: valid});
     }
