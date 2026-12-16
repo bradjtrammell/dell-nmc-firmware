@@ -63,7 +63,7 @@ function allText(root) {
 function find(root,tag,matching){
   return descendants(root).find(n=>n.tagName===tag&&matching(n));
 }
-function createEnvironment({inconsistent=false,historyInconsistent=false,historyMissing=false,githubReleases=[],githubError=false,nullableTelemetry=false}={}){
+function createEnvironment({inconsistent=false,historyInconsistent=false,historyMissing=false,githubReleases=[],githubError=false,nullableTelemetry=false,validTelemetry=false}={}){
   const names=["navigation","view","banner","refresh","health-indicator",
     "sidebar","menu","device-status","breadcrumb-name"];
   const named=Object.fromEntries(names.map(name=>[name,new Element("div")]));
@@ -113,6 +113,9 @@ function createEnvironment({inconsistent=false,historyInconsistent=false,history
     if(route==="device")return {schemaVersion:1,source:"native",simulated:false,firmwareVersion:"0.6.0-alpha.1"};
     if(route==="capabilities")return {schemaVersion:1,source:"native",simulated:false,
       outletControl:false,configurationWritable:false,firmwareInstall:false,transport:"native-json-c"};
+    if(validTelemetry&&route==="ups/status")return {schemaVersion:1,source:"native",simulated:false,powerSource:"utility",batteryPresent:true,batteryPercent:94,loadPercent:59,estimatedRuntimeSeconds:682};
+    if(validTelemetry&&route==="ups/measurements")return {schemaVersion:1,source:"native",simulated:false,inputVoltage:{valueDecivolts:1200},outputVoltage:{valueDecivolts:1210}};
+    if(validTelemetry&&route==="ups/outlets")return {schemaVersion:1,source:"native",simulated:false,outlets:[{id:1,label:"UPS output",state:"on",switchable:false,controlEnabled:false},{id:2,label:"Load segment 1",state:"off",switchable:true,controlEnabled:false}]};
     if(nullableTelemetry&&route==="ups/status")return {schemaVersion:1,source:"native",simulated:false,batteryPercent:null,estimatedRuntimeSeconds:null,loadPercent:null};
     if(nullableTelemetry&&route==="ups/measurements")return {schemaVersion:1,source:"native",simulated:false,inputVoltage:{valueDecivolts:null},outputVoltage:{valueDecivolts:null}};
     if(route==="ups/status"||route==="ups/measurements"||route==="ups/outlets")
@@ -863,4 +866,16 @@ test("missing native numeric data never appears as real zero readings",async()=>
   assert.doesNotMatch(text,/(?:^| \| )0 (?:V|min)(?: \| |$)/);
   const image=find(env.named.view,"img",n=>n.src==="/ups-rack.webp");
   assert.ok(image);
+});
+
+test("approved overview uses reported gauges, retained history and outlet data; watts remain unknown",async()=>{
+  const env=createEnvironment({validTelemetry:true});
+  await settled(env);
+  env.location.hash="#properties";env.listeners.hashchange();await settled(env);
+  const text=allText(env.named.view);
+  for(const value of ["59%","94%","11m 22s","120 V","121 V","Utility power present","Delivered power","Unavailable","Power history","Recent events","Output groups","Load segment 1"])assert.ok(text.includes(value),value);
+  assert.ok(find(env.named.view,"path",n=>n.getAttribute("class")==="trend-line load"));
+  env.location.hash="#outlets";env.listeners.hashchange();await settled(env);
+  assert.match(allText(env.named.view),/Load segment 1/);
+  assert.match(allText(env.named.view),/Unavailable/);
 });

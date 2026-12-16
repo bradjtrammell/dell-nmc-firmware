@@ -427,7 +427,7 @@ class SimulatorHttpTests(unittest.TestCase):
             "/": ("text/html", b'<nav id="navigation"', b'/app.js'),
             "/index.html": ("text/html", b'<main id="main"', b'OpenH910P'),
             "/app.css": ("text/css", b'grid-template-columns', b'prefers-reduced-motion'),
-            "/app.js": ("text/javascript", b'/api/v1/', b'UPS Properties'),
+            "/app.js": ("text/javascript", b'/api/v1/', b'UPS overview'),
             "/dell-white.svg": ("image/svg+xml", b'<svg', b'</svg>'),
             "/ups-rack.webp": ("image/webp", b'RIFF', b'WEBP'),
         }
@@ -465,11 +465,11 @@ class SimulatorHttpTests(unittest.TestCase):
     def test_ui_navigation_scope_and_read_only_state(self):
         script = (ROOT / "web/app.js").read_text(encoding="utf-8")
         html = (ROOT / "web/index.html").read_text(encoding="utf-8")
-        for label in ("UPS Properties", "UPS Control", "Weekly Schedule",
-                      "Shutdown Parameters", "Measurements", "Event Log",
-                      "System Log", "Email Notification", "Network", "System",
-                      "Notified Applications", "Access Control", "SNMP", "Time",
-                      "Firmware Upload"):
+        for label in ("Overview", "UPS control", "Weekly schedule",
+                      "Shutdown parameters", "Measurements", "Event history",
+                      "System log", "Notification center", "Network", "System",
+                      "Shutdown clients", "Access control", "SNMP", "Time & NTP",
+                      "Firmware updates", "Output groups"):
             self.assertIn(label, script)
         for path in ("health", "device", "capabilities", "ups/status",
                      "ups/measurements", "ups/outlets", "events",
@@ -480,7 +480,7 @@ class SimulatorHttpTests(unittest.TestCase):
         self.assertIn("aria-live", html)
         self.assertIn("app.js", html)
         self.assertNotIn("<script>", html)
-        self.assertNotIn("http://", script)
+        self.assertNotIn("http://", script.replace("http://www.w3.org/2000/svg", ""))
         self.assertEqual(script.count("https://"), 2)
         self.assertIn("https://api.github.com/repos/bradjtrammell/dell-nmc-firmware/releases?per_page=12", script)
         self.assertIn("https://github.com/bradjtrammell/dell-nmc-firmware/releases/tag/", script)

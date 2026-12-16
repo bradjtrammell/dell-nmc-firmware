@@ -38,7 +38,8 @@ def main():
                     if route!="properties":
                         if width<=850:page.locator("#menu").click()
                         page.locator(f'#navigation a[data-page="{route}"]').click()
-                        page.wait_for_function("()=>!document.querySelector('#refresh').disabled")
+                        page.locator(f'#navigation a[data-page="{route}"][aria-current="page"]').wait_for(state="attached")
+                        page.wait_for_function("()=>!document.querySelector('#refresh').disabled && !!document.querySelector('#view h1')")
                     assert page.locator("#view h1").count()==1,(width,route)
                     assert page.locator("#view h1").inner_text()!="Management service unavailable"
                     assert page.locator("#view .notice").filter(has_text="Unable to load this management page").count()==0,(width,route)
