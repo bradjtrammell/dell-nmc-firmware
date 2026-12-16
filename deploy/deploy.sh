@@ -19,14 +19,22 @@ say() { printf '\n== %s\n' "$*"; }
 [[ -f "$ENV_FILE" ]] || die "Missing $ENV_FILE (copy deploy/deploy.env.example and edit it)"
 # shellcheck disable=SC1090
 source "$ENV_FILE"
+[[ "$DELL_ZIP" = /* ]] || DELL_ZIP="$ROOT/${DELL_ZIP#./}"
 : "${NMC_HOST:?}" "${NMC_USER:?}" "${DELL_ZIP:?}" "${DELL_ZIP_SHA256:?}" "${MAX_IMAGE_BYTES:?}"
 command -v docker >/dev/null || die "docker is required on this host"
 
 build() {
-  [[ -f "$DELL_ZIP" ]] || die "Dell archive not found: $DELL_ZIP"
+  if [[ ! -f "$DELL_ZIP" ]]; then
+    [[ -n "${DELL_ZIP_URL:-}" ]] || die "Dell archive not found at $DELL_ZIP and DELL_ZIP_URL is not set in $ENV_FILE"
+    say "Downloading the Dell archive on this host"
+    mkdir -p "$(dirname "$DELL_ZIP")"
+    curl -fL --retry 3 -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' \
+      -e 'https://www.dell.com/' -H 'Accept: */*' -o "$DELL_ZIP.part" "$DELL_ZIP_URL" || { rm -f "$DELL_ZIP.part"; die "Dell refused the download (often HTTP 403 for scripts). Nothing else can supply this proprietary file."; }
+    mv "$DELL_ZIP.part" "$DELL_ZIP"
+  fi
   printf '%s  %s\n' "$DELL_ZIP_SHA256" "$DELL_ZIP" | sha256sum -c - >/dev/null || die "Dell archive SHA-256 does not match Dell's published value"
   mkdir -p "$ROOT/originals" "$ROOT/build" "$ROOT/dist"
-  install -m 0644 "$DELL_ZIP" "$ROOT/originals/NMC_Firmware_01_18_0005_X2JYN.zip"
+  [[ "$DELL_ZIP" -ef "$ROOT/originals/NMC_Firmware_01_18_0005_X2JYN.zip" ]] || install -m 0644 "$DELL_ZIP" "$ROOT/originals/NMC_Firmware_01_18_0005_X2JYN.zip"
 
   say "Building toolchain image"
   docker build -q -t "$IMAGE_TAG" -f "$ROOT/deploy/Dockerfile" "$ROOT" >/dev/null
