@@ -20,6 +20,7 @@ say() { printf '\n== %s\n' "$*"; }
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 [[ "$DELL_ZIP" = /* ]] || DELL_ZIP="$ROOT/${DELL_ZIP#./}"
+DELL_ZIP_URL="${DELL_ZIP_URL:-https://dl.dell.com/FOLDER01892886M/1/NMC_Firmware_01_18_0005_X2JYN.zip}"
 : "${NMC_HOST:?}" "${NMC_USER:?}" "${DELL_ZIP:?}" "${DELL_ZIP_SHA256:?}" "${MAX_IMAGE_BYTES:?}"
 command -v docker >/dev/null || die "docker is required on this host"
 
