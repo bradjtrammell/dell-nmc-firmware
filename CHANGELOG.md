@@ -6,6 +6,8 @@
 - Overview includes load and battery gauges, power path, runtime, delivered power, frequency, recent events and outlet states. Historical chart uses only the existing bounded live samples; the rackmount image is an illustration, not hardware identification. No per-outlet power values are invented.
 - Responsive layouts, direct keyboard navigation, existing confirmation flows and unavailable/error states retained. Source and browser regression tests included; physical firmware qualification remains required.
 
+- Packing correction: preserve the full gzip UI with a reversible 122-symbol ASCII encoding, reducing the reported 36,972-byte compressed payload from 46,215 to 42,772 encoded bytes. Build now validates exact final BIN asset recovery and executes the exported loader in Node before publishing a distribution image. Factory-size compliance and RomPager delivery of the extended ASCII alphabet must still be qualified on the real archive/card.
+
 ## Unreleased — Access control, session and device-configuration fixes
 
 Verified against the card's real configuration schema (`docs/v06-oem-capability-inventory.json`); not yet verified on hardware.

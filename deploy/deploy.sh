@@ -46,9 +46,10 @@ build() {
     node test_session_restore.js
     node test_schema_contract.js
     node test_redesign_contract.js
-    python3 -m unittest test_packer_capacity.py
-    python3 build_native.py > build/build.log
-    tail -n 40 build/build.log'
+    python3 -m unittest test_packer_capacity.py test_asset_codec.py
+    python3 build_native.py > build/build.log 2>&1 || { cat build/build.log; exit 1; }
+    tail -n 40 build/build.log
+    python3 -m unittest test_native_entry.py test_final_firmware_assets.py -v'
 
   local bin="$ROOT/build/$BIN_NAME"
   [[ -f "$bin" ]] || die "Build did not produce $BIN_NAME"

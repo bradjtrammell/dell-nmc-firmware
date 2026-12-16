@@ -12,6 +12,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 from h910p_rebuild import read_image,load_zip
 from rompager_map import discover
 from native_entry import parse_entry_paths
+from asset_codec import decode as decode_assets
 
 class FirmwareEmbeddedAssetTests(unittest.TestCase):
     @classmethod
@@ -45,8 +46,8 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
             '\n'.join(self.contents(n).decode('ascii') for n in self.meta['repurposed_original_help_pages'])
         ))
         self.assertEqual(len(encoded),self.meta['encoded_ui_bytes'])
-        self.assertEqual(self.meta['embedded_encoding'],'base85')
-        app=gzip.decompress(base64.b85decode(encoded)[:self.meta['compressed_ui_bytes']])
+        self.assertIn(self.meta['embedded_encoding'],('base85','base122'))
+        app=gzip.decompress(decode_assets(encoded,self.meta['compressed_ui_bytes'],self.meta['embedded_encoding']))
         self.assertIn(b"U.uiVersion='0.5.11-beta.4'",app)
         self.assertIn(b'U.startApp',app)
         self.assertIn(b'</svg>',app)

@@ -9,6 +9,7 @@ from pathlib import Path
 import json
 import re
 import sys
+import subprocess
 import unittest
 
 ROOT=Path(__file__).resolve().parent
@@ -16,6 +17,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 from h910p_rebuild import read_image
 from rompager_map import discover
 from native_entry import parse_entry_paths
+from tools.embedded_assets import unpack
 
 class ScriptParser(HTMLParser):
     def __init__(self):
@@ -52,7 +54,6 @@ class NativeEntryTests(unittest.TestCase):
         self.assertEqual(self.paths,names[1:]+names[:1])
         self.assertEqual(self.parser.frames,[])
         self.assertIn('<main id=a>',self.original)
-        self.assertIn('<main id=a>',self.original)
 
     def test_all_scripts_have_javascript_mime(self):
         for path in self.result['repurposed_original_help_pages']:
@@ -71,6 +72,30 @@ class NativeEntryTests(unittest.TestCase):
         self.assertIn('new DecompressionStream("gzip")',source)
         joined='\n'.join((self.site/path.lstrip('/')).read_text('ascii') for path in self.result['repurposed_original_help_pages'])
         self.assertIn('window.H910P_PACK="";',joined)
-        self.assertGreater(len(re.findall(r'window.H910P_PACK\+=',joined)),50)
+        encoded = ''.join(re.findall(r'window\.H910P_PACK\+="([^"]+)";', joined))
+        self.assertEqual(len(encoded),self.result['encoded_ui_bytes'])
+
+    def test_exact_final_firmware_scripts_execute_in_node(self):
+        """Run the complete exported ROM scripts in actual entry order."""
+        scripts = [(self.site/path.lstrip('/')).read_text('ascii') for path in self.paths]
+        css, js = unpack(ROOT)
+        runner = r"""
+const fs=require('node:fs'),vm=require('node:vm');
+const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
+const appended=[],main={};
+main.appendChild=e=>appended.push(e);
+const document={querySelector:()=>main,createElement:tag=>({tag}),
+  head:{appendChild:e=>appended.push(e)},getElementById:()=>main};
+const context=vm.createContext({document,Blob,Response,DecompressionStream,console});
+context.window=context;
+(async()=>{
+  for(const source of scripts)await vm.runInContext(source,context);
+  console.log(JSON.stringify({css:appended.find(e=>e.tag==='style')?.textContent,
+    js:appended.find(e=>e.tag==='script')?.textContent,error:main.textContent||null}));
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        done = subprocess.run(['node','-e',runner], input=json.dumps(scripts),
+                              capture_output=True,text=True,check=True,timeout=60)
+        self.assertEqual(json.loads(done.stdout),{'css':css,'js':js,'error':None})
 
 if __name__=='__main__':unittest.main(verbosity=2)
