@@ -101,8 +101,8 @@ About to flash $base ($size bytes) to $NMC_HOST. This is EXPERIMENTAL firmware.
 The card restarts. Recovery if it does not come back is the serial Settings port (docs/serial-settings-port.md).
 If the card refuses the upload with 401 although the login worked above, open http://$NMC_HOST/set_net.htm and check that Network Settings > Firmware Upload is Enabled.
 MSG
-  read -r -p "Type the card address ($NMC_HOST) to continue: " answer
-  [[ "$answer" == "$NMC_HOST" ]] || die "Not confirmed. Nothing was sent."
+  read -r -p "Confirm flash target [$NMC_HOST] (Enter to accept; type cancel to abort): " answer || die "Not confirmed. Nothing was sent."
+  [[ "${answer:-$NMC_HOST}" == "$NMC_HOST" ]] || die "Not confirmed. Nothing was sent."
 
   say "Uploading"
   local out="$ROOT/dist/upload-$(date +%Y%m%d-%H%M%S)"
