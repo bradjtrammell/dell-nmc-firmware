@@ -13,11 +13,11 @@ U.probes=[['/app_upload.htm',{}],['/Forms/set_obj_2',{}]];
 U.checkAuth=function(header){var step=function(i){if(i>=U.probes.length)throw Error('The card does not enforce authentication, so this sign-in cannot be verified.');var p=U.probes[i];return U.probe(p[0],p[1],'Basic Ym9ndXM6Ym9ndXM=').then(function(bad){if(bad!==401)return step(i+1);return U.probe(p[0],p[1],header).then(function(r){if(r===401||r===403)throw Error('The username or password was not accepted.');if(r>=500)throw Error('The card returned HTTP '+r+'. Please try again.')})})};return step(0)};
 
 /* A static login page alone does not establish that the UPS XML service is ready. */
-U.healthMessages={checking:'Checking management card…',ready:'UPS management service responding.',protected:'Web interface reachable. Sign in to verify UPS status.',starting:'Web interface responding; UPS management service unavailable. The card may be starting or resetting.',offline:'Management card not responding. It may be restarting or disconnected.'};
+U.healthMessages={checking:'Checking management card…',ready:'UPS management service responding.',protected:'Web interface reachable. Sign in to verify UPS status.',starting:'Web interface responding; UPS management service unavailable. The card may be starting or resetting. Retrying automatically.',offline:'Management card not responding. It may be restarting or disconnected. Retrying automatically.'};
 U.showSigninHealth=function(state){
- U.signinHealth=state;var status=document.getElementById('signin-health'),button=document.getElementById('signin-button');
- if(status){status.textContent=U.healthMessages[state];status.className='signin-health '+state}
- if(button)button.disabled=U.auth.pending||(state!=='ready'&&state!=='protected');
+ var waiting=U.signinHealth!=='ready'&&U.signinHealth!=='protected';U.signinHealth=state;var status=document.getElementById('signin-health'),button=document.getElementById('signin-button');
+ if(status){status.textContent=U.healthMessages[state];status.className='signin-health '+state;document.getElementById('signin-title').textContent=state==='ready'||state==='protected'?'Sign in':'Connecting to your UPS'}
+ if(button){button.disabled=U.auth.pending||(state!=='ready'&&state!=='protected');if(waiting&&!button.disabled)document.getElementById(U.auth.name?'signin-pass':'signin-user').focus()}
 };
 U.checkSigninHealth=function(){
  clearTimeout(U.healthTimer);if(U.healthBusy||U.auth.pending||U.auth.header||!document.getElementById('signin-health'))return;
@@ -37,9 +37,8 @@ U.authMasthead=function(){return '<header class="signin-brand"><img class="signi
 U.signInScreen=function(error){
  var app=document.getElementById('app');
  U.signinHealth='checking';
- app.innerHTML='<div class="signin-page">'+U.authMasthead()+'<main class="signin-layout"><section class="signin-device"><img src="'+U.esc(U.rackImage||'')+'" alt="Dell rackmount UPS"><h2>UPS management</h2><p>Network management card</p><div class="signin-address">'+U.ico('network')+' '+U.esc(location.hostname||'Local management')+'</div></section><section class="signin-panel" aria-labelledby="signin-title"><h1 id="signin-title">Sign in</h1><p>Enter your management card credentials.</p><div id="signin-health" class="signin-health checking" role="status" aria-live="polite">'+U.healthMessages.checking+'</div><form id="signin-form"><label for="signin-user">Username</label><input id="signin-user" name="username" autocomplete="username" maxlength="80" required value="'+U.esc(U.auth.name)+'"><label for="signin-pass">Password</label><input id="signin-pass" name="password" type="password" autocomplete="current-password" required><div id="signin-error" class="signin-error" role="alert" '+(error?'':'hidden')+'>'+U.esc(error||'')+'</div><button type="submit" class="signin-submit" id="signin-button" disabled>'+U.ico('lock')+' Sign in</button></form></section></main></div>';
+ app.innerHTML='<div class="signin-page">'+U.authMasthead()+'<main class="signin-layout"><section class="signin-device"><img src="'+U.esc(U.rackImage||'')+'" alt="Dell rackmount UPS"><h2>UPS management</h2><p>Network management card</p><div class="signin-address">'+U.ico('network')+' '+U.esc(location.hostname||'Local management')+'</div></section><section class="signin-panel" aria-labelledby="signin-title"><h1 id="signin-title">Connecting to your UPS</h1><div id="signin-health" class="signin-health checking" role="status" aria-live="polite">'+U.healthMessages.checking+'</div><form id="signin-form"><p>Enter your management card credentials.</p><label for="signin-user">Username</label><input id="signin-user" name="username" autocomplete="username" maxlength="80" required value="'+U.esc(U.auth.name)+'"><label for="signin-pass">Password</label><input id="signin-pass" name="password" type="password" autocomplete="current-password" required><div id="signin-error" class="signin-error" role="alert" '+(error?'':'hidden')+'>'+U.esc(error||'')+'</div><button type="submit" class="signin-submit" id="signin-button" disabled>'+U.ico('lock')+' Sign in</button></form></section></main></div>';
  document.getElementById('signin-form').addEventListener('submit',U.authSubmit);
- (error?document.getElementById('signin-pass'):document.getElementById('signin-user')).focus();
  U.checkSigninHealth();
 };
 U.authSubmit=function(e){
@@ -70,6 +69,6 @@ U.login=function(){
  var cached;try{cached=JSON.parse(sessionStorage.getItem(U.sessionKey)||'null')}catch(e){}
  if(!Array.isArray(cached)||typeof cached[0]!=='string'||typeof cached[1]!=='string'||cached[0].length>80||!/^Basic [A-Za-z0-9+/=]{4,512}$/.test(cached[1])){U.forget();U.signInScreen('');return}
  U.auth.name=cached[0];U.auth.pending=true;
- document.getElementById('app').innerHTML='<div class="signin-page">'+U.authMasthead()+'<main class="signin-layout"><section class="signin-panel" role="status"><h1>Reconnecting to your UPS</h1><p>Restoring your session…</p></section></main></div>';
+ document.getElementById('app').innerHTML='<div class="signin-page">'+U.authMasthead()+'<main class="signin-layout"><section class="signin-panel" role="status"><h1>Reconnecting to your UPS</h1><div class="signin-health checking">Restoring your session…</div></section></main></div>';
  U.checkAuth(cached[1]).then(function(){U.auth.header=cached[1];U.auth.pending=false;U.startApp()}).catch(function(e){U.auth.pending=false;U.auth.header='';if(e.message==='The username or password was not accepted.')U.forget();U.signInScreen(e.name==='AbortError'?'Connection timed out; sign in to try again.':e.message)});
 };

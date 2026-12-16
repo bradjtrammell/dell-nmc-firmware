@@ -21,5 +21,13 @@ async function run(channel,releases){
  const c=await run('dev',[research,beta]);assert.equal(c.release.tag,beta.tag_name);
  const d=await run('main',[{...stable,assets:[asset('H910P-research.bin')]}]);assert.match(d.error,/No installable stable/);
  const e=await run('main',[{...stable,draft:true}]);assert.equal(e.release,null);
+ const U={ico:()=>'',esc:s=>s};
+ vm.runInNewContext(source,{U});
+ const html=U.updaterView();
+ assert.match(html,/<div class="firmware-fields"><div class="firmware-field"><label for="firmware-channel">/);
+ assert.match(html,/<form id="firmware-local-form" class="firmware-fields"><div class="firmware-field"><label for="firmware-file">/);
+ assert.match(html,/<\/select><\/div><button[^>]+id="github-check"/);
+ assert.match(html,/<input[^>]+id="firmware-file"[^>]+><\/div><button[^>]+id="firmware-install"/);
+ console.log('PASS: shared firmware field layout and correctly associated labels');
  console.log('PASS: prerelease visibility, stable selection, beta pinned to SHA, draft/research rejection');
 })().catch(e=>{console.error(e);process.exitCode=1});

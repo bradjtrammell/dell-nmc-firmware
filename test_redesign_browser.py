@@ -56,6 +56,12 @@ def run():
             page = browser.new_page(viewport={'width':width,'height':height})
             page.on('pageerror',lambda exc:errors.append(str(exc)))
             page.set_content(html())
+            page.locator('#signin-form').wait_for()
+            for state in ['checking','starting','offline']:
+                page.evaluate('(s)=>U.showSigninHealth(s)',state)
+                assert not page.locator('#signin-form').is_visible()
+                assert page.locator('#signin-health').evaluate("(el)=>getComputedStyle(el,'::before').animationName==='rotate'")
+            page.evaluate("U.showSigninHealth('ready')")
             page.locator('#signin-user').fill('admin')
             page.locator('#signin-pass').fill('admin')
             page.locator('#signin-button').click()
@@ -80,6 +86,15 @@ def run():
                 assert page.locator('#view h1').count()==1,route
                 assert page.locator('#sidebar [aria-current=page]').count()==1,route
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),(width,route)
+                if route=='firmware':
+                    for field,button in [('#firmware-channel','#github-check'),('#firmware-file','#firmware-install')]:
+                        f=page.locator(field).bounding_box()
+                        b=page.locator(button).bounding_box()
+                        assert abs(f['height']-44)<1 and abs(b['height']-44)<1,(width,field,f,b)
+                        if width>650:
+                            assert abs(f['y']-b['y'])<1 and b['x']-f['x']-f['width']>=15,(width,field,f,b)
+                        else:
+                            assert b['y']-f['y']-f['height']>=11,(width,field,f,b)
             page.locator('#lock-interface').click()
             page.locator('#signin-form').wait_for()
             assert page.locator('#sidebar').count()==0

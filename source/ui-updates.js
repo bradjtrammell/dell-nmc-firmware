@@ -26,13 +26,13 @@ U.checkGitHub=function(){
 };
 U.updaterView=function(){var r=U.updater.release,assets=r?r.assets:[];
  return '<section class="setting-section"><div class="setting-section-head"><h2>Firmware releases</h2><span>GitHub</span></div><div class="maintenance-text">'+
-  '<label for="firmware-channel">Update channel</label><select id="firmware-channel" '+(U.updater.checking?'disabled':'')+'><option value="main" '+(U.updater.channel==='main'?'selected':'')+'>Release (main)</option><option value="dev" '+(U.updater.channel==='dev'?'selected':'')+'>Beta (dev)</option></select>'+
-  '<button type="button" class="btn btn-primary" id="github-check" '+(U.updater.checking?'disabled':'')+'>'+U.ico('refresh')+(U.updater.checking?' Checking GitHub…':' Check GitHub for firmware')+'</button>'+
+  '<div class="firmware-fields"><div class="firmware-field"><label for="firmware-channel">Update channel</label><select id="firmware-channel" '+(U.updater.checking?'disabled':'')+'><option value="main" '+(U.updater.channel==='main'?'selected':'')+'>Release (main)</option><option value="dev" '+(U.updater.channel==='dev'?'selected':'')+'>Beta (dev)</option></select></div>'+
+  '<button type="button" class="btn btn-primary" id="github-check" '+(U.updater.checking?'disabled':'')+'>'+U.ico('refresh')+(U.updater.checking?' Checking GitHub…':' Check GitHub for firmware')+'</button></div>'+
   (U.updater.error?'<p role="alert" class="notice error">'+U.esc(U.updater.error)+'</p>':'')+
   (r?'<p><strong>'+U.esc(r.name)+'</strong> · '+U.esc(r.tag)+'</p>'+assets.map(function(a){return '<p><a class="btn btn-quiet" target="_blank" rel="noopener noreferrer" href="'+U.esc(a.browser_download_url)+'">'+U.ico('upload')+' Download '+U.esc(a.name)+'</a></p>'}).join(''):'')+
  '</div></section><section class="setting-section"><div class="setting-section-head"><h2>Install firmware</h2><span>Dell upload service</span></div><div class="maintenance-text">'+
  '<p>Use a verified BIN; the card must confirm the FLASH write.</p>'+
- '<form id="firmware-local-form"><label for="firmware-file">Firmware BIN</label><input required id="firmware-file" type="file" accept=".bin,application/octet-stream">'+
+ '<form id="firmware-local-form" class="firmware-fields"><div class="firmware-field"><label for="firmware-file">Firmware BIN</label><input required id="firmware-file" type="file" accept=".bin,application/octet-stream"></div>'+
  '<button class="btn btn-primary" id="firmware-install" type="submit" '+(U.updater.busy?'disabled':'')+'>'+U.ico('upload')+(U.updater.busy?' Uploading…':' Send BIN to NMC')+'</button></form>'+
  (U.updater.result?'<p role="status">'+U.esc(U.updater.result)+'</p>':'')+
  '<p><a href="/app_upload.htm" target="_blank" rel="noopener noreferrer">Check FLASH status</a> · <a href="https://github.com/bradjtrammell/dell-nmc-firmware/releases" target="_blank" rel="noopener noreferrer">All releases</a></p></div></section>';
