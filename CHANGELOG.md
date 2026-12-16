@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.11-beta.6 — Console consistency and release discovery candidate
+
+- Align management settings, notification tables, operational summaries and recent event severity presentation with the approved enterprise console.
+- Discover installable stable/beta releases by tag and compatible BIN assets, independent of whether GitHub stores a branch or commit SHA as the release target.
+- Show research releases as unavailable for installation; never offer a research artifact as a BIN.
+- Add release discovery regression tests to the offline Docker firmware build.
+- Exact factory-image packaging and physical card regression remain pending.
+
 ## 0.5.11-beta.5 — Configuration incident candidate (not hardware-qualified)
 
 - Configuration incident follow-up: preserve failed edit dialogs and requested values, report exact HTTP status without guessing why the card rejected a request, and verify non-secret HTTP 400 writes using a read-only query without repeating the write. Credential submission ends the cached session; unreadable or delayed readback is not displayed as success. Reset feedback and scroll on navigation. Factory form inventory tool collects names and CGI paths without device values. Live configuration acceptance remains unresolved.
