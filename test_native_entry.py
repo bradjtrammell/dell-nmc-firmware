@@ -86,7 +86,7 @@ const appended=[],main={};
 main.appendChild=e=>appended.push(e);
 const document={querySelector:()=>main,createElement:tag=>({tag}),
   head:{appendChild:e=>appended.push(e)},getElementById:()=>main};
-const context=vm.createContext({document,Blob,Response,DecompressionStream,console});
+const context=vm.createContext({document,Blob,Response,DecompressionStream,TextDecoder,console});
 context.window=context;
 (async()=>{
   for(const source of scripts)await vm.runInContext(source,context);

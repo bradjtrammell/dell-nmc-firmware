@@ -29,7 +29,7 @@ from h910p_rebuild import load_zip, read_image, sha256, crc32_netos
 from rompager_map import discover
 from native_entry import ENTRY_LIMIT, MAIN, script_tag, compact_token, manifest_page, parse_entry_paths
 from asset_codec import encode as encode_assets, decode as decode_assets, browser_decoder
-from asset_transform import candidates as transform_candidates, unpack as restore_assets, browser_restore
+from asset_transform import candidates as transform_candidates, unpack as restore_assets, browser_restore, DIRECT_TRANSFORM
 
 SRC = HERE / 'source'
 OUT = HERE / 'build'
@@ -333,6 +333,9 @@ def source_blob(application: bytes) -> tuple[str, str, list[tuple[str, bytes]]]:
     # original representation as a control and use a short optimization pass
     # to rank candidates before the existing 500-iteration final compression.
     finalists = options[:4]
+    legacy = next((option for option in options if option[0] == 'dictionary-v1'), None)
+    if legacy and not any(kind == 'dictionary-v1' for kind, _ in finalists):
+        finalists.append(legacy)
     if not any(kind == 'none' for kind, _ in finalists):
         finalists.append(('none', content))
     ranked = sorted((len(zopfli.gzip.compress(data, numiterations=20)), i)
@@ -360,7 +363,7 @@ def browser_bootstrap(expected_bytes: int, compressed_bytes: int, encoding: str 
         'if(typeof DecompressionStream!=="function")throw Error("Browser lacks gzip support");',
         *browser_decoder(encoding, compressed_bytes),
         'var z=new Blob([a]).stream().pipeThrough(new DecompressionStream("gzip"));',
-        'var code=await new Response(z).text();',
+        ('var raw=new Uint8Array(await new Response(z).arrayBuffer());' if transform == DIRECT_TRANSFORM else 'var code=await new Response(z).text();'),
         *browser_restore(transform),
         'var p=code.indexOf("\\u0000");',
         'if(p<0)throw Error("Missing asset separator");',
