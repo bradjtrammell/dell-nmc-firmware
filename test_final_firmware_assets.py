@@ -13,6 +13,7 @@ from h910p_rebuild import read_image,load_zip
 from rompager_map import discover
 from native_entry import parse_entry_paths
 from asset_codec import decode as decode_assets
+from asset_transform import unpack as restore_assets
 
 class FirmwareEmbeddedAssetTests(unittest.TestCase):
     @classmethod
@@ -47,7 +48,7 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
         ))
         self.assertEqual(len(encoded),self.meta['encoded_ui_bytes'])
         self.assertIn(self.meta['embedded_encoding'],('base85','base122'))
-        app=gzip.decompress(decode_assets(encoded,self.meta['compressed_ui_bytes'],self.meta['embedded_encoding']))
+        app=restore_assets(gzip.decompress(decode_assets(encoded,self.meta['compressed_ui_bytes'],self.meta['embedded_encoding'])),self.meta.get('asset_transform','none'))
         version=re.search(rb"U\.uiVersion='[0-9a-z.\-]+'",(ROOT/'source/ui-console.js').read_bytes())
         self.assertIsNotNone(version)
         self.assertIn(version.group(),app)

@@ -1,6 +1,7 @@
 """Recover exact UI CSS and JS from the final native RomPager image exports."""
 from __future__ import annotations
 from .asset_codec import decode as decode_assets
+from .asset_transform import unpack as restore_assets
 import gzip
 import json
 import re
@@ -16,7 +17,7 @@ def unpack(root: Path) -> tuple[str, str]:
     if not codes or len(codes) != meta['encoded_ui_bytes']:
         raise ValueError('Missing or incomplete native ROM assets')
     raw = decode_assets(codes,meta['compressed_ui_bytes'],meta['embedded_encoding'])
-    css, js = gzip.decompress(raw).decode('utf-8').split('\0', 1)
+    css, js = restore_assets(gzip.decompress(raw),meta.get('asset_transform','none')).decode('utf-8').split('\0', 1)
     if '</script' in js.lower():
         raise ValueError('Embedded JS closes script element')
     if '</style' in css.lower():

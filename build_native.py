@@ -29,6 +29,7 @@ from h910p_rebuild import load_zip, read_image, sha256, crc32_netos
 from rompager_map import discover
 from native_entry import ENTRY_LIMIT, MAIN, script_tag, compact_token, manifest_page, parse_entry_paths
 from asset_codec import encode as encode_assets, decode as decode_assets, browser_decoder
+from asset_transform import candidates as transform_candidates, unpack as restore_assets, browser_restore
 
 SRC = HERE / 'source'
 OUT = HERE / 'build'
@@ -173,7 +174,7 @@ def select_payload_resources(candidates: list[tuple[str, int]], required: int,
     return list(states[min(feasible)][1]) if feasible else None
 
 
-def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_bytes: int, encoding: str = 'base85') -> dict[str, list[str]]:
+def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_bytes: int, encoding: str = 'base85', transform: str = 'none') -> dict[str, list[str]]:
     """Fit both the static payload slots and the fixed 672-byte entry page.
 
     Prefer the established pack resources. If they cannot fit, include only
@@ -250,7 +251,7 @@ def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_by
         raise ValueError('Cannot store compressed assets: insufficient static resource storage')
     # Validate the actual parser-ordered list before writing a single byte.
     index_page(list(allocated) + [BOOTSTRAP_RESOURCE])
-    boot = pack_statements(browser_bootstrap(len(base64_data), compressed_bytes, encoding),
+    boot = pack_statements(browser_bootstrap(len(base64_data), compressed_bytes, encoding, transform),
                            spans_by_name[BOOTSTRAP_RESOURCE])
     return {BOOTSTRAP_RESOURCE: [x.decode('ascii').rstrip(' ') for x in boot], **allocated}
 
@@ -317,7 +318,7 @@ def assemble_js(application: bytes) -> str:
     return '\n;\n'.join(js_files)
 
 
-def source_blob(application: bytes) -> tuple[str, str, bytes]:
+def source_blob(application: bytes) -> tuple[str, str, list[tuple[str, bytes]]]:
     css = (SRC / 'tailwind-compiled.css').read_text(encoding='utf-8') + '\n' + (SRC / 'ui.css').read_text(encoding='utf-8')
     # Remove CSS documentation comments before deterministic asset compression.
     # Keep all selectors, declarations, and ordering intact.
@@ -327,10 +328,21 @@ def source_blob(application: bytes) -> tuple[str, str, bytes]:
     css = re.sub(r'\s*([:,>])\s*', r'\1', css)
     scripts = minify_js(assemble_js(application))
     content = (css + '\0' + scripts).encode('utf-8')
-    return css, scripts, zopfli.gzip.compress(content, numiterations=500)
+    options = transform_candidates(content)
+    # Measure the exact source with the actual DEFLATE encoder. Include the
+    # original representation as a control and use a short optimization pass
+    # to rank candidates before the existing 500-iteration final compression.
+    finalists = options[:4]
+    if not any(kind == 'none' for kind, _ in finalists):
+        finalists.append(('none', content))
+    ranked = sorted((len(zopfli.gzip.compress(data, numiterations=20)), i)
+                    for i, (_, data) in enumerate(finalists))
+    print('Measured DEFLATE candidate sizes: '
+          + ', '.join(f'{finalists[i][0]}={size}' for size,i in ranked), flush=True)
+    return css, scripts, [finalists[i] for _, i in ranked]
 
 
-def browser_bootstrap(expected_bytes: int, compressed_bytes: int, encoding: str = 'base85') -> list[str]:
+def browser_bootstrap(expected_bytes: int, compressed_bytes: int, encoding: str = 'base85', transform: str = 'none') -> list[str]:
     """All payloads load in native parser order BEFORE this bootstrap.
 
     The v0.5.3-v0.5.5 dynamic loader made the UI depend on sequential
@@ -348,7 +360,9 @@ def browser_bootstrap(expected_bytes: int, compressed_bytes: int, encoding: str 
         'if(typeof DecompressionStream!=="function")throw Error("Browser lacks gzip support");',
         *browser_decoder(encoding, compressed_bytes),
         'var z=new Blob([a]).stream().pipeThrough(new DecompressionStream("gzip"));',
-        'var code=await new Response(z).text(),p=code.indexOf("\\u0000");',
+        'var code=await new Response(z).text();',
+        *browser_restore(transform),
+        'var p=code.indexOf("\\u0000");',
         'if(p<0)throw Error("Missing asset separator");',
         'var css=document.createElement("style");css.textContent=code.slice(0,p);document.head.appendChild(css);',
         'var js=document.createElement("script");js.textContent=code.slice(p+1);document.head.appendChild(js);',
@@ -377,28 +391,11 @@ def index_page(names: list[str], entry: str = '/default.htm') -> str:
     return html
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--from-v042', type=Path, help='Build using an exact SHA-256 verified local v0.4.2 BIN instead of the Dell vendor ZIP')
-    ap.add_argument('--asset-encoding', choices=('base122','base85'), default='base122',
-                    help='Reversible static text encoding (default: denser base122)')
-    args = ap.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    if args.from_v042:
-        firmware = args.from_v042.read_bytes()
-        if sha256(firmware) != KNOWN_V042_SHA256:
-            raise ValueError('Supplied firmware does not match the proven v0.4.2 baseline; build aborted')
-    else:
-        _, firmware = load_zip(VENDOR)
-    original = read_image(firmware)
-    before = original.unpacked
-    base, records = discover(before)
-    resource_by_path = {d['url']: d for d in records}
-    css, js, compressed_assets = source_blob(before)
-    b64 = encode_assets(compressed_assets, args.asset_encoding)
-    assert decode_assets(b64, len(compressed_assets), args.asset_encoding) == compressed_assets
-    print(f'Compressed UI: {len(compressed_assets)} bytes; {args.asset_encoding}: {len(b64)} bytes', flush=True)
-    resources = distribute(b64, resource_by_path, before, len(compressed_assets), args.asset_encoding)
+def pack_candidate(original, before, resource_by_path, compressed_assets, transform, encoding):
+    b64 = encode_assets(compressed_assets, encoding)
+    assert decode_assets(b64, len(compressed_assets), encoding) == compressed_assets
+    print(f'Compressed UI: {len(compressed_assets)} bytes; {encoding}: {len(b64)} bytes', flush=True)
+    resources = distribute(b64, resource_by_path, before, len(compressed_assets), encoding, transform)
     html = index_page(list(resources)[1:] + [BOOTSTRAP_RESOURCE])
     # /default.htm is the browser's standard NMC landing page. Keep /index.htm
     # available as an alias. Do not expose the old empty legacy frameset.
@@ -474,6 +471,49 @@ def main() -> None:
     assert len(before)==len(updated)
     assert differences and set(differences)<=allowed
     result = rebuild_optimized(original, bytes(updated))
+    return (b64, resources, html, patches, unused_old_chunks, updated, site,
+            retired_count, retired_resource_names, differences, result)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--from-v042', type=Path, help='Build using an exact SHA-256 verified local v0.4.2 BIN instead of the Dell vendor ZIP')
+    ap.add_argument('--asset-encoding', choices=('base122','base85'), default='base122',
+                    help='Reversible static text encoding (default: denser base122)')
+    args = ap.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    if args.from_v042:
+        firmware = args.from_v042.read_bytes()
+        if sha256(firmware) != KNOWN_V042_SHA256:
+            raise ValueError('Supplied firmware does not match the proven v0.4.2 baseline; build aborted')
+    else:
+        _, firmware = load_zip(VENDOR)
+    original = read_image(firmware)
+    before = original.unpacked
+    base, records = discover(before)
+    resource_by_path = {d['url']: d for d in records}
+    css, js, options = source_blob(before)
+    content = (css+'\0'+js).encode('utf-8')
+    failures = []
+    for transform, candidate in options:
+        compressed_assets = zopfli.gzip.compress(candidate, numiterations=500)
+        if restore_assets(gzip.decompress(compressed_assets), transform) != content:
+            raise ValueError('Final optimized UI transform round trip failed')
+        print(f'Attempting lossless {transform} representation', flush=True)
+        try:
+            (b64, resources, html, patches, unused_old_chunks, updated, site,
+             retired_count, retired_resource_names, differences, result) = pack_candidate(
+                original, before, resource_by_path, compressed_assets, transform, args.asset_encoding)
+            break
+        except ValueError as exc:
+            # Retry only genuine size/capacity failures, never integrity failures.
+            if not str(exc).startswith(('Optimized image exceeds factory firmware size limit',
+                                        'Cannot fit ', 'Insufficient capacity;', 'Native entry page capacity exceeded')):
+                raise
+            failures.append(str(exc))
+            print('Candidate rejected: '+str(exc), flush=True)
+    else:
+        raise ValueError('No lossless candidate fits the original image: '+'; '.join(failures))
     reread = read_image(result)
     assert reread.unpacked == bytes(updated)
     assert crc32_netos(result) == 0
@@ -511,13 +551,13 @@ def main() -> None:
     ))
     if final_encoded != b64:
         raise AssertionError('Final firmware embedded package corrupted')
-    if gzip.decompress(decode_assets(final_encoded,len(compressed_assets),args.asset_encoding)) != (css+'\0'+js).encode('utf-8'):
+    if restore_assets(gzip.decompress(decode_assets(final_encoded,len(compressed_assets),args.asset_encoding)),transform) != (css+'\0'+js).encode('utf-8'):
         raise AssertionError('Final firmware asset round trip failed')
     # Reconstruct compressed assets *only* from the resources as actually packed.
     packed_site='\n'.join((site/name.lstrip('/')).read_text('ascii') for name in resources)
     extracted=''.join(re.findall(r'window\.H910P_PACK\+="([^"]+)";', packed_site))
     assert extracted == b64, 'Embedded chunks differ from authored package'
-    unpacked_assets=gzip.decompress(decode_assets(extracted,len(compressed_assets),args.asset_encoding))
+    unpacked_assets=restore_assets(gzip.decompress(decode_assets(extracted,len(compressed_assets),args.asset_encoding)),transform)
     assert unpacked_assets == (css+'\0'+js).encode('utf-8'), 'Embedded CSS/JS round-trip failed'
     (site/'index.html').write_bytes((site/'index.htm').read_bytes())
     binary=OUT/OUTPUT_NAME
@@ -529,7 +569,7 @@ def main() -> None:
         'original_bytes':len(firmware),'custom_bytes':len(result),
         'firmware_size_delta':len(result)-FACTORY_IMAGE_BYTES,
         'application_size_unchanged':len(before)==len(updated),
-        'compressed_ui_bytes':len(compressed_assets),'encoded_ui_bytes':len(b64),'embedded_encoding':args.asset_encoding,
+        'compressed_ui_bytes':len(compressed_assets),'encoded_ui_bytes':len(b64),'embedded_encoding':args.asset_encoding,'asset_transform':transform,
         'modified_application_byte_count':len(differences),
         'all_changed_bytes_within_static_ui_allowlist':True,
         'boot_header_and_original_callbacks_preserved':True,

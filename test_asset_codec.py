@@ -7,6 +7,7 @@ import subprocess
 import unittest
 import build_native as builder
 from asset_codec import ALPHABET, encode, decode, browser_decoder
+from asset_transform import pack, unpack, candidates, TRANSFORM
 
 
 class AssetCodecTests(unittest.TestCase):
@@ -35,30 +36,52 @@ class AssetCodecTests(unittest.TestCase):
     def test_real_script_strings_and_gzip_bootstrap(self):
         css = 'body{color:#17252f} .test::after{content:"Δ"}'
         js = 'window.test="UPS ✓";'
-        data = gzip.compress((css+'\0'+js).encode(),mtime=0)
-        for kind in ('base85','base122'):
-            encoded=encode(data,kind)
-            # Raw external JS string literals, split at deliberately awkward
-            # boundaries. No JSON re-escaping of packed source bytes.
-            scripts='window.H910P_PACK="";'+''.join(
-                'window.H910P_PACK+="'+encoded[i:i+17]+'";'
-                for i in range(0,len(encoded),17))
-            bootstrap='\n'.join(builder.browser_bootstrap(len(encoded),len(data),kind))
-            runner = (
-                'const vm=require("node:vm");const appended=[];'
-                'const main={};const document={querySelector:()=>main,'
-                'createElement:tag=>({tag}),head:{appendChild:e=>appended.push(e)},'
-                'getElementById:()=>main};main.appendChild=e=>appended.push(e);'
-                'const context={document,Blob,Response,DecompressionStream,console};'
-                'context.window=context;'
-                'vm.runInNewContext('+json.dumps(scripts)+',context);'
-                'Promise.resolve(vm.runInNewContext('+json.dumps(bootstrap)+',context)).then(()=>{'
-                'console.log(JSON.stringify({css:appended.find(e=>e.tag==="style")?.textContent,'
-                'js:appended.find(e=>e.tag==="script")?.textContent,error:main.textContent||null}));'
-                '}).catch(e=>{console.error(e);process.exit(1)});'
-            )
-            result=json.loads(subprocess.check_output(['node','-e',runner],text=True))
-            self.assertEqual(result,{'css':css,'js':js,'error':None})
+        raw = (css+'\0'+js).encode()
+        for transform, payload in [('none',raw),(TRANSFORM,pack(raw.decode(), ['body','color','window','UPS']))]:
+            self.assertEqual(unpack(payload,transform),raw)
+            data = gzip.compress(payload,mtime=0)
+            for kind in ('base85','base122'):
+                encoded=encode(data,kind)
+                # Raw external JS string literals, split at deliberately awkward
+                # boundaries. No JSON re-escaping of packed source bytes.
+                scripts='window.H910P_PACK="";'+''.join(
+                    'window.H910P_PACK+="'+encoded[i:i+17]+'";'
+                    for i in range(0,len(encoded),17))
+                bootstrap='\n'.join(builder.browser_bootstrap(len(encoded),len(data),kind,transform))
+                runner = (
+                    'const vm=require("node:vm");const appended=[];'
+                    'const main={};const document={querySelector:()=>main,'
+                    'createElement:tag=>({tag}),head:{appendChild:e=>appended.push(e)},'
+                    'getElementById:()=>main};main.appendChild=e=>appended.push(e);'
+                    'const context={document,Blob,Response,DecompressionStream,console};'
+                    'context.window=context;'
+                    'vm.runInNewContext('+json.dumps(scripts)+',context);'
+                    'Promise.resolve(vm.runInNewContext('+json.dumps(bootstrap)+',context)).then(()=>{'
+                    'console.log(JSON.stringify({css:appended.find(e=>e.tag==="style")?.textContent,'
+                    'js:appended.find(e=>e.tag==="script")?.textContent,error:main.textContent||null}));'
+                    '}).catch(e=>{console.error(e);process.exit(1)});'
+                )
+                result=json.loads(subprocess.check_output(['node','-e',runner],text=True))
+                self.assertEqual(result,{'css':css,'js':js,'error':None})
+
+
+    def test_dictionary_source_roundtrip_and_measured_savings(self):
+        from unittest.mock import patch
+        with patch.object(builder, "firmware_schema_source", return_value="window.U=window.U||{};U.oemCatalog=[];"):
+            data=(builder.SRC/"ui.css").read_bytes()+b"\0"+builder.assemble_js(b"").encode("utf-8")
+        opts=candidates(data)
+        best,encoded=opts[0]
+        self.assertEqual(best,TRANSFORM)
+        self.assertEqual(unpack(encoded,best),data)
+        self.assertLess(len(gzip.compress(encoded,mtime=0)),len(gzip.compress(data,mtime=0))-383)
+
+    def test_all_dictionary_token_values_and_unicode(self):
+        words=[f"word{i:03d}!" for i in range(128)]
+        source="Δ UPS ✓ "+ " ".join(words)+"\0end"
+        encoded=pack(source,words)
+        self.assertEqual(unpack(encoded,TRANSFORM),source.encode())
+        with self.assertRaises(ValueError):
+            unpack(b"hello\x02\x02\x01\x7f",TRANSFORM)
 
     def test_every_alphabet_character_is_preserved_by_js(self):
         # JS lexical parsing of every allowed control and printable character.
