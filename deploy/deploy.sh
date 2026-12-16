@@ -62,10 +62,9 @@ build() {
   echo "Image: dist/H910P_Custom_UI_${rev}.bin (limit $MAX_IMAGE_BYTES)"
 }
 
-curl_in_docker() { docker run --rm -i -v "$ROOT/dist:/dist" "$IMAGE_TAG" curl "$@"; }
-
 flash() {
   [[ -f "$ROOT/dist/.last" ]] || die "No built image; run: deploy/deploy.sh build"
+  command -v curl >/dev/null && command -v base64 >/dev/null || die "curl and base64 are required on this host"
   local bin base size
   bin="$(cat "$ROOT/dist/.last")"; base="$(basename "$bin")"
   [[ -f "$bin" ]] || die "Missing $bin"
@@ -73,32 +72,39 @@ flash() {
   size=$(wc -c < "$bin"); (( size <= MAX_IMAGE_BYTES )) || die "Image too large"
 
   say "Checking the card at $NMC_HOST"
-  curl -sS --connect-timeout 10 -o /dev/null "http://$NMC_HOST/default.htm" || die "Cannot reach http://$NMC_HOST from this host"
-  local pass cfg
+  local base_code
+  base_code=$(curl -sS --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
+  echo "Without a login the card answers HTTP $base_code (401 is expected)."
+
+  # The login travels as an explicit Authorization header (the same way the UI sends it), kept in a private temp file.
+  local u pass hdr code
   read -r -p "Username for $NMC_HOST [$NMC_USER]: " u; NMC_USER="${u:-$NMC_USER}"
   read -r -s -p "Password for $NMC_USER@$NMC_HOST: " pass; echo
-  # curl config strings treat backslash and double quote specially
-  cfg=$(printf 'user = "%s:%s"\n' "${NMC_USER//\\/\\\\}" "$(printf '%s' "$pass" | sed 's/\\/\\\\/g; s/"/\\"/g')")
-  local code
-  code=$(printf '%s' "$cfg" | docker run --rm -i "$IMAGE_TAG" curl -sS -K - --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed"
-  [[ "$code" == 200 ]] || die "Card returned HTTP $code for /app_upload.htm (401 = wrong login; otherwise enable 'Firmware upgrade' on the card). Not flashing."
+  hdr=$(mktemp); chmod 600 "$hdr"; trap 'rm -f "$hdr"' RETURN
+  printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$NMC_USER" "$pass" | base64 -w0)" > "$hdr"
+  unset pass
+  code=$(curl -sS --http1.0 --connect-timeout 10 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
+  if [[ "$code" != 200 ]]; then
+    echo "Card answered HTTP $code to the login for user '$NMC_USER'. Response headers:"; sed 's/\r$//' "$ROOT/dist/probe-headers.txt"
+    die "Login not accepted by the card. Not flashing. (User names are case-sensitive and limited to 10 characters on this card.)"
+  fi
+  echo "Login accepted."
 
   cat <<MSG
 
 About to flash $base ($size bytes) to $NMC_HOST. This is EXPERIMENTAL firmware.
 The card restarts. Recovery if it does not come back is the serial Settings port (docs/serial-settings-port.md).
+If the card refuses the upload with 401 although the login worked above, open http://$NMC_HOST/set_net.htm and check that Network Settings > Firmware Upload is Enabled.
 MSG
   read -r -p "Type the card address ($NMC_HOST) to continue: " answer
   [[ "$answer" == "$NMC_HOST" ]] || die "Not confirmed. Nothing was sent."
 
   say "Uploading"
   local out="$ROOT/dist/upload-$(date +%Y%m%d-%H%M%S)"
-  printf '%s' "$cfg" | docker run --rm -i -v "$ROOT/dist:/dist" "$IMAGE_TAG" curl -sS -K - --http1.0 --basic \
-    --header 'Expect:' --header 'Connection: close' --connect-timeout 15 --max-time 300 \
-    --form "file=@/dist/${base};filename=Dell_nmc_01_18_0005.bin;type=application/octet-stream" \
-    --dump-header "/dist/$(basename "$out")-headers.txt" --output "/dist/$(basename "$out")-response.html" \
+  curl -sS --http1.0 -H "@$hdr" --header 'Expect:' --header 'Connection: close' --connect-timeout 15 --max-time 300 \
+    --form "file=@${bin};filename=Dell_nmc_01_18_0005.bin;type=application/octet-stream" \
+    --dump-header "$out-headers.txt" --output "$out-response.html" \
     --write-out '\nHTTP Status: %{http_code}\nBytes Sent: %{size_upload}\n' "http://$NMC_HOST/Forms/app_upload_1" || echo "(upload connection ended early; checking card status)"
-  unset pass cfg
 
   say "Waiting for the card (up to 5 minutes)"
   local i up=0
