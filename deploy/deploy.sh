@@ -75,8 +75,10 @@ flash() {
   say "Checking the card at $NMC_HOST"
   curl -sS --connect-timeout 10 -o /dev/null "http://$NMC_HOST/default.htm" || die "Cannot reach http://$NMC_HOST from this host"
   local pass cfg
+  read -r -p "Username for $NMC_HOST [$NMC_USER]: " u; NMC_USER="${u:-$NMC_USER}"
   read -r -s -p "Password for $NMC_USER@$NMC_HOST: " pass; echo
-  cfg=$(printf 'user = "%s:%s"\n' "$NMC_USER" "$pass")
+  # curl config strings treat backslash and double quote specially
+  cfg=$(printf 'user = "%s:%s"\n' "${NMC_USER//\\/\\\\}" "$(printf '%s' "$pass" | sed 's/\\/\\\\/g; s/"/\\"/g')")
   local code
   code=$(printf '%s' "$cfg" | docker run --rm -i "$IMAGE_TAG" curl -sS -K - --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed"
   [[ "$code" == 200 ]] || die "Card returned HTTP $code for /app_upload.htm (401 = wrong login; otherwise enable 'Firmware upgrade' on the card). Not flashing."
