@@ -141,38 +141,119 @@ def pack_statements(statement_lines: list[str], spans: list[tuple[int, int]]) ->
     return output
 
 
-def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_bytes: int) -> dict[str, list[str]]:
-    """Bootstrap is served as one script; other resource chunks are loaded in order.
+ENTRY_LIMIT = 672
+PACK_INIT = 'window.H910P_PACK="";'
+PACK_PREFIX = 'window.H910P_PACK+="'
+PACK_SUFFIX = '";'
+PACK_OVERHEAD = len(PACK_PREFIX) + len(PACK_SUFFIX)
 
-    One script reference in /index.htm removes its fixed-capacity page-count
-    limit and allows use of additional known-static Help resources.
+
+def script_tag(name: str) -> str:
+    return '<script src=' + name.lstrip('/') + '></script>'
+
+
+def select_payload_resources(candidates: list[tuple[str, int]], required: int,
+                             budget: int) -> list[str] | None:
+    """Exact 0/1 knapsack: fit payload while minimizing entry HTML bytes.
+
+    Choosing the largest capacity first is not sufficient when URL lengths
+    differ. At each exact HTML cost retain the maximal available payload.
+    The original parser-ordered script loader and entry size never change.
     """
+    states: dict[int, tuple[int, tuple[str, ...]]] = {0: (0, ())}
+    for name, capacity in candidates:
+        cost = len(script_tag(name).encode('ascii'))
+        if capacity <= 0 or cost > budget:
+            continue
+        for spent, (available, chosen) in list(states.items()):
+            total = spent + cost
+            if total > budget:
+                continue
+            new = available + capacity
+            if total not in states or new > states[total][0]:
+                states[total] = (new, chosen + (name,))
+    feasible = [spent for spent, (available, _) in states.items() if available >= required]
+    return list(states[min(feasible)][1]) if feasible else None
+
+
+def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_bytes: int) -> dict[str, list[str]]:
+    """Fit both the static payload slots and the fixed 672-byte entry page.
+
+    Prefer the established pack resources. If they cannot fit, include only
+    fully static resources from the already-retired legacy presentation list.
+    Those resources were previously blanked; no additional OEM feature is
+    removed, and dynamic callbacks never become payload locations.
+    """
+    spans_by_name = {name: slots_of(unpacked, resources[name])
+                     for name in RESOURCE_NAMES}
+    budget = ENTRY_LIMIT - len('<main id=a>') - len(script_tag(BOOTSTRAP_RESOURCE))
+    required = len(base64_data) + len(PACK_INIT)
+
+    def capacity(name: str) -> int:
+        return sum(max(0, length - PACK_OVERHEAD) for _, length in spans_by_name[name])
+
+    def choose(names: list[str]) -> list[str] | None:
+        return select_payload_resources([(name, capacity(name)) for name in names],
+                                        required, budget)
+
+    names = list(RESOURCE_NAMES[1:])
+    selected = choose(names)
+    if selected is None:
+        occupied = [span for spans in spans_by_name.values() for span in spans]
+        for name in RETIRED_SYNOPTIC:
+            if name in spans_by_name or name not in resources:
+                continue
+            try:
+                spans = slots_of(unpacked, resources[name])
+            except ValueError:
+                continue  # Mixed dynamic resources remain retired, never packed.
+            # Do not permit shared/overlapping static item ranges.
+            if any(a < b+n and b < a+m for a,m in spans for b,n in occupied if m and n):
+                continue
+            spans_by_name[name] = spans
+            occupied.extend(spans)
+            names.append(name)
+        selected = choose(names)
+    if selected is None:
+        raise ValueError(f'Cannot fit {len(base64_data)} encoded UI bytes in '
+                         f'static resources within {ENTRY_LIMIT}-byte entry page')
+
+    # Initialization must fit in the first usable slot without losing any
+    # capacity assumed by the budget calculation.
+    def first_usable(name: str) -> int:
+        return next((length - PACK_OVERHEAD for _, length in spans_by_name[name]
+                     if length > PACK_OVERHEAD), 0)
+
+    selected.sort(key=lambda name: (-first_usable(name), name))
+    if not selected or first_usable(selected[0]) <= len(PACK_INIT):
+        raise ValueError('No usable first payload slot for initialization')
+
     allocated = {}
     cursor = 0
     initializing = True
-    # Pack largest available static resources first to fit the 672-byte
-    # default.htm entry (each referenced script consumes scarce HTML bytes).
-    ordered = sorted(RESOURCE_NAMES[1:], key=lambda name: sum(length for _, length in slots_of(unpacked, resources[name])), reverse=True)
-    for name in ordered:
-        spans = slots_of(unpacked, resources[name])
+    for name in selected:
         statements = []
-        for _, capacity in spans:
-            init = 'window.H910P_PACK="";' if initializing else ''
-            overhead = len(init) + len('window.H910P_PACK+="";')
-            available = capacity - overhead
+        for _, length in spans_by_name[name]:
+            init = PACK_INIT if initializing else ''
+            available = length - PACK_OVERHEAD - len(init)
             if available <= 0 or cursor == len(base64_data):
                 statements.append('')
                 continue
             chunk = base64_data[cursor:cursor+available]
-            statements.append(init + 'window.H910P_PACK+="' + chunk + '";')
+            statements.append(init + PACK_PREFIX + chunk + PACK_SUFFIX)
             cursor += len(chunk)
             initializing = False
-        if any(statements):allocated[name] = statements
-        if cursor == len(base64_data):break
+        if any(statements):
+            allocated[name] = statements
+        if cursor == len(base64_data):
+            break
     if cursor != len(base64_data):
         raise ValueError('Cannot store compressed assets: insufficient static resource storage')
-    boot = pack_statements(browser_bootstrap(len(base64_data), compressed_bytes),slots_of(unpacked,resources[BOOTSTRAP_RESOURCE]))
-    return {BOOTSTRAP_RESOURCE: [x.decode('ascii').rstrip(' ') for x in boot],**allocated}
+    # Validate the actual parser-ordered list before writing a single byte.
+    index_page(list(allocated) + [BOOTSTRAP_RESOURCE])
+    boot = pack_statements(browser_bootstrap(len(base64_data), compressed_bytes),
+                           spans_by_name[BOOTSTRAP_RESOURCE])
+    return {BOOTSTRAP_RESOURCE: [x.decode('ascii').rstrip(' ') for x in boot], **allocated}
 
 
 def firmware_schema_source(application: bytes) -> str:
@@ -287,10 +368,8 @@ def index_page(names: list[str], entry: str = '/default.htm') -> str:
     """
     if not names or names[-1] != BOOTSTRAP_RESOURCE:
         raise ValueError('Bootstrap must be the final script')
-    html = '<main id=a>' + ''.join(
-        '<script src=' + name.lstrip('/') + '></script>' for name in names
-    )
-    if len(html.encode('ascii')) > (672 if entry == '/default.htm' else 713):
+    html = '<main id=a>' + ''.join(script_tag(name) for name in names)
+    if len(html.encode('ascii')) > (ENTRY_LIMIT if entry == '/default.htm' else 713):
         raise ValueError('Native entry page capacity exceeded: ' + entry)
     return html
 

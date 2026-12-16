@@ -43,7 +43,7 @@ class NativeEntryTests(unittest.TestCase):
         self.assertLessEqual(len(self.original),672)
         self.assertEqual(self.table['/default.htm']['mime_enum'],self.table['/index.htm']['mime_enum'])
         self.assertEqual(self.result['native_index_script_count'],len(self.result['repurposed_original_help_pages']))
-        self.assertGreaterEqual(len(self.parser.sources),14)
+        self.assertGreaterEqual(len(self.parser.sources),2)
 
     def test_all_asset_chunks_precede_bootstrap(self):
         names=self.result['repurposed_original_help_pages']
