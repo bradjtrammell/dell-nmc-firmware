@@ -15,6 +15,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'tools'))
 from h910p_rebuild import read_image
 from rompager_map import discover
+from native_entry import parse_entry_paths
 
 class ScriptParser(HTMLParser):
     def __init__(self):
@@ -35,6 +36,7 @@ class NativeEntryTests(unittest.TestCase):
         cls.result=json.loads((cls.build/'VALIDATION.json').read_text())
         cls.original=(cls.site/'default.htm').read_text('ascii')
         cls.parser=ScriptParser();cls.parser.feed(cls.original)
+        cls.paths=parse_entry_paths(cls.original)
         image=read_image((cls.build/'H910P_01.18.0005_INSTRUMENT_PANEL_EXPERIMENTAL.bin').read_bytes())
         _,rr=discover(image.unpacked)
         cls.table={d['url']:d for d in rr}
@@ -43,11 +45,11 @@ class NativeEntryTests(unittest.TestCase):
         self.assertLessEqual(len(self.original),672)
         self.assertEqual(self.table['/default.htm']['mime_enum'],self.table['/index.htm']['mime_enum'])
         self.assertEqual(self.result['native_index_script_count'],len(self.result['repurposed_original_help_pages']))
-        self.assertGreaterEqual(len(self.parser.sources),2)
+        self.assertGreaterEqual(len(self.paths),2)
 
     def test_all_asset_chunks_precede_bootstrap(self):
         names=self.result['repurposed_original_help_pages']
-        self.assertEqual(self.parser.sources,[x.lstrip('/') for x in names[1:]+names[:1]])
+        self.assertEqual(self.paths,names[1:]+names[:1])
         self.assertEqual(self.parser.frames,[])
         self.assertIn('<main id=a>',self.original)
         self.assertIn('<main id=a>',self.original)

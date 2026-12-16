@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'tools'))
 from h910p_rebuild import read_image,load_zip
 from rompager_map import discover
+from native_entry import parse_entry_paths
 
 class FirmwareEmbeddedAssetTests(unittest.TestCase):
     @classmethod
@@ -67,7 +68,7 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
 
     def test_default_serves_embedded_console(self):
         self.assertEqual(self.contents('/default.htm').rstrip(),self.contents('/index.htm').rstrip())
-        self.assertEqual(self.contents('/default.htm').count(b'<script src='),self.meta['native_default_script_count'])
+        self.assertEqual(len(parse_entry_paths(self.contents('/default.htm').decode('ascii'))),self.meta['native_default_script_count'])
         self.assertEqual(self.table['/default.htm']['mime_enum'],self.table['/index.htm']['mime_enum'])
 
     def test_original_stylesheet_still_has_content(self):

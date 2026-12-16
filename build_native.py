@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / 'tools'))
 from h910p_rebuild import load_zip, read_image, sha256, crc32_netos
 from rompager_map import discover
+from native_entry import ENTRY_LIMIT, MAIN, script_tag, compact_token, manifest_page, parse_entry_paths
 
 SRC = HERE / 'source'
 OUT = HERE / 'build'
@@ -141,19 +142,14 @@ def pack_statements(statement_lines: list[str], spans: list[tuple[int, int]]) ->
     return output
 
 
-ENTRY_LIMIT = 672
 PACK_INIT = 'window.H910P_PACK="";'
 PACK_PREFIX = 'window.H910P_PACK+="'
 PACK_SUFFIX = '";'
 PACK_OVERHEAD = len(PACK_PREFIX) + len(PACK_SUFFIX)
 
 
-def script_tag(name: str) -> str:
-    return '<script src=' + name.lstrip('/') + '></script>'
-
-
 def select_payload_resources(candidates: list[tuple[str, int]], required: int,
-                             budget: int) -> list[str] | None:
+                             budget: int, cost_fn=None) -> list[str] | None:
     """Exact 0/1 knapsack: fit payload while minimizing entry HTML bytes.
 
     Choosing the largest capacity first is not sufficient when URL lengths
@@ -162,7 +158,7 @@ def select_payload_resources(candidates: list[tuple[str, int]], required: int,
     """
     states: dict[int, tuple[int, tuple[str, ...]]] = {0: (0, ())}
     for name, capacity in candidates:
-        cost = len(script_tag(name).encode('ascii'))
+        cost = cost_fn(name) if cost_fn else len(script_tag(name).encode('ascii'))
         if capacity <= 0 or cost > budget:
             continue
         for spent, (available, chosen) in list(states.items()):
@@ -186,18 +182,20 @@ def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_by
     """
     spans_by_name = {name: slots_of(unpacked, resources[name])
                      for name in RESOURCE_NAMES}
-    budget = ENTRY_LIMIT - len('<main id=a>') - len(script_tag(BOOTSTRAP_RESOURCE))
+    budget = ENTRY_LIMIT - len(MAIN) - len(script_tag(BOOTSTRAP_RESOURCE))
+    manifest_budget = ENTRY_LIMIT - len(manifest_page([BOOTSTRAP_RESOURCE]))
     required = len(base64_data) + len(PACK_INIT)
 
     def capacity(name: str) -> int:
         return sum(max(0, length - PACK_OVERHEAD) for _, length in spans_by_name[name])
 
-    def choose(names: list[str]) -> list[str] | None:
+    def choose(names: list[str], compact: bool = False) -> list[str] | None:
         return select_payload_resources([(name, capacity(name)) for name in names],
-                                        required, budget)
+                                        required, manifest_budget if compact else budget,
+                                        (lambda name: len(compact_token(name))+1) if compact else None)
 
     names = list(RESOURCE_NAMES[1:])
-    selected = choose(names)
+    selected = choose(names) or choose(names, compact=True)
     if selected is None:
         occupied = [span for spans in spans_by_name.values() for span in spans]
         for name in RETIRED_SYNOPTIC:
@@ -213,7 +211,7 @@ def distribute(base64_data: str, resources: dict, unpacked: bytes, compressed_by
             spans_by_name[name] = spans
             occupied.extend(spans)
             names.append(name)
-        selected = choose(names)
+        selected = choose(names) or choose(names, compact=True)
     if selected is None:
         raise ValueError(f'Cannot fit {len(base64_data)} encoded UI bytes in '
                          f'static resources within {ENTRY_LIMIT}-byte entry page')
@@ -361,16 +359,22 @@ def browser_bootstrap(expected_bytes: int, compressed_bytes: int) -> list[str]:
 
 
 def index_page(names: list[str], entry: str = '/default.htm') -> str:
-    """Use only *static, parser ordered script tags*, like working v0.5.2.
+    """Prefer literal script tags; otherwise emit the same parser-ordered tags.
 
-    Short relative root URLs leave room for an always-present emergency
-    recovery link even when JavaScript cannot execute.
+    A compact inline manifest uses document.write during parsing (not the
+    earlier unqualified async script-element/onload loader). Both landing
+    pages retain the exact fixed native string capacities.
     """
     if not names or names[-1] != BOOTSTRAP_RESOURCE:
         raise ValueError('Bootstrap must be the final script')
-    html = '<main id=a>' + ''.join(script_tag(name) for name in names)
-    if len(html.encode('ascii')) > (ENTRY_LIMIT if entry == '/default.htm' else 713):
+    limit = ENTRY_LIMIT if entry == '/default.htm' else 713
+    html = MAIN + ''.join(script_tag(name) for name in names)
+    if len(html.encode('ascii')) > limit:
+        html = manifest_page(names)
+    if len(html.encode('ascii')) > limit:
         raise ValueError('Native entry page capacity exceeded: ' + entry)
+    if parse_entry_paths(html) != names:
+        raise ValueError('Native entry path order mismatch')
     return html
 
 
@@ -529,11 +533,11 @@ def main() -> None:
         'resource_pointers_and_item_tables_unchanged':True,
         'firmware_crc_valid':True,
         'embedded_ui_round_trip_exact':True,
-        'native_index_script_count':len(re.findall(r'<script src=',html)),
+        'native_index_script_count':len(parse_entry_paths(html)),
         'landing_page': '/default.htm',
-        'native_default_script_count':len(re.findall(r'<script src=',html)),
+        'native_default_script_count':len(parse_entry_paths(html)),
         'native_index_scripts_load_in_order':True,
-        'bootstrap_mode':'static parser ordered (no async resource fetch)',
+        'bootstrap_mode':('synchronous parser-inserted compact manifest' if 'document.write(' in html else 'static parser ordered (no async resource fetch)'),
         'firmware_within_factory_image_size':len(result)<=FACTORY_IMAGE_BYTES,
         'repurposed_original_help_pages':list(resources),
         'cleared_unused_prior_help_chunks':unused_old_chunks,
