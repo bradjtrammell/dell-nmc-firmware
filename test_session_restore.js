@@ -30,7 +30,7 @@ function createSession(storage, valid = true, health = {status:200, body:'live'}
     fetch: (_path, options) => {
       assert.equal(options.credentials, 'omit');
       assert.equal(options.redirect, 'error');
-      if(_path==='/get_object.xml'){healthChecks++;assert.equal(options.headers.Authorization,undefined);assert.equal(options.body,'objectName=UPS.*');return health.offline?Promise.reject(new TypeError('offline')):Promise.resolve({status:health.status,ok:health.status===200,text:async()=>health.body});}
+      if(_path==='/get_object.xml'){healthChecks++;assert.equal(options.body,'objectName=UPS.*');if(options.headers.Authorization)assert.match(options.headers.Authorization,/^Basic /);const code=options.headers.Authorization?(health.authStatus??health.status):health.status;return health.offline?Promise.reject(new TypeError('offline')):Promise.resolve({status:code,ok:code===200,text:async()=>health.body});}
       if(_path==='/default.htm'){assert.equal(options.headers,undefined);return health.web?Promise.resolve({status:200}):Promise.reject(new TypeError('offline'));}
       assert.match(options.headers.Authorization, /^Basic /);
       if (options.headers.Authorization === 'Basic Ym9ndXM6Ym9ndXM=') return Promise.resolve({status: 401, ok: false});
@@ -63,6 +63,18 @@ const tick = async () => {await Promise.resolve();await new Promise(setImmediate
   next.U.login();
   assert.equal(next.started, 0, 'Lock must prevent restore after reload');
   initial.U.remember();
+  const delayedHealth={status:200,authStatus:404,body:'live'};
+  const delayed=createSession(storage,true,delayedHealth);
+  delayed.U.login();await tick();
+  assert.equal(delayed.started,0,'valid credentials must not open the console before live XML');
+  assert.equal(delayed.U.signinHealth,'starting');
+  assert.equal(delayed.button.disabled,true);
+  assert.equal(delayed.U.auth.header,'');
+  delayedHealth.authStatus=200;
+  delayed.retry();await tick();
+  assert.equal(delayed.started,1,'authenticated telemetry recovery opens the dashboard');
+  assert.equal(delayed.U.data['UPS.PowerSummary.PercentLoad'],'59');
+  initial.U.remember();
   const rejected = createSession(storage, false);
   rejected.U.login();
   await tick();
@@ -90,5 +102,6 @@ const tick = async () => {await Promise.resolve();await new Promise(setImmediate
   boot.retry();await tick();assert.equal(boot.U.signinHealth,'ready');assert.equal(boot.status.className,'signin-health ready');assert.equal(boot.button.disabled,false);
   assert.equal(boot.checks,0,'no authentication attempts during health polling');
   console.log('PASS: login artwork, immediate readiness probe, boot/invalid XML/offline/protected/ready states, automatic recovery');
+  console.log('PASS: authenticated HTTP 404 holds loader until valid telemetry');
   console.log('PASS: same-tab restore, authenticated revalidation, Lock wipe, rejected-session wipe');
 })().catch(err => {console.error(err);process.exitCode = 1;});

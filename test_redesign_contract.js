@@ -21,11 +21,13 @@ assert.match(shell,/aria-controls="sidebar"/);
 const unavailable=U.overview();
 assert.match(unavailable,/Connecting to NMC/);
 assert.match(unavailable,/UNREPORTED/);
+assert.match(unavailable,/UPS model not reported/);
+assert.doesNotMatch(unavailable,/ups-rack-image/);
 assert.doesNotMatch(unavailable,/Utility power healthy/);
 assert.doesNotMatch(unavailable,/stroke-dasharray="100 100"/);
 assert.match(unavailable,/History appears after the next reading/);
 U.data={
- [U.keys.load]:'59',[U.keys.battery]:'94',[U.keys.runtime]:'682',[U.keys.source]:'1',
+ [U.keys.model]:'UPS LI R 1920',[U.keys.load]:'59',[U.keys.battery]:'94',[U.keys.runtime]:'682',[U.keys.source]:'1',
  [U.keys.charging]:'1',[U.keys.input]:'120',[U.keys.output]:'121',[U.keys.watts]:'1116',[U.keys.frequency]:'60',
  'UPS.OutletSystem.Outlet[1].PresentStatus.SwitchOnOff':'1',
  'UPS.OutletSystem.Outlet[2].PresentStatus.SwitchOnOff':'0',
@@ -39,6 +41,7 @@ for(const literal of ['59%','94%','11m 22s','1,116 W','120 V','121 V','60 Hz','O
 assert.ok(overview.includes('&lt;script&gt;bad&lt;/script&gt;'));
 assert.ok(overview.includes('&lt;img src=x onerror=alert(1)&gt;'));
 assert.doesNotMatch(overview,/<script>bad/);
+U.data[U.keys.model]='UPS 1000R';assert.doesNotMatch(U.overview(),/ups-rack-image/);U.data[U.keys.model]='UPS LI R 1920';
 U.data[U.keys.discharging]='1';
 assert.match(U.overview(),/Running on battery/);
 U.error='Disconnected';

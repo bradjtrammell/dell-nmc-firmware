@@ -78,7 +78,7 @@ flash() {
 
   say "Checking the card at $NMC_HOST"
   local base_code
-  base_code=$(curl -sS --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
+  base_code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
   echo "Without a login the card answers HTTP $base_code (401 is expected)."
 
   # The login travels as an explicit Authorization header (the same way the UI sends it), kept in a private temp file.
@@ -88,7 +88,7 @@ flash() {
   hdr=$(mktemp); chmod 600 "$hdr"; trap 'rm -f "$hdr"' RETURN
   printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$NMC_USER" "$pass" | base64 -w0)" > "$hdr"
   unset pass
-  code=$(curl -sS --http1.0 --connect-timeout 10 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
+  code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
   if [[ "$code" != 200 ]]; then
     echo "Card answered HTTP $code to the login for user '$NMC_USER'. Response headers:"; sed 's/\r$//' "$ROOT/dist/probe-headers.txt"
     die "Login not accepted by the card. Not flashing. (User names are case-sensitive and limited to 10 characters on this card.)"
@@ -106,22 +106,40 @@ MSG
 
   say "Uploading"
   local out="$ROOT/dist/upload-$(date +%Y%m%d-%H%M%S)"
-  curl -sS --http1.0 -H "@$hdr" --header 'Expect:' --header 'Connection: close' --connect-timeout 15 --max-time 300 \
+  curl -sS --noproxy '*' --http1.0 -H "@$hdr" --header 'Expect:' --header 'Connection: close' --connect-timeout 15 --max-time 300 \
     --form "file=@${bin};filename=Dell_nmc_01_18_0005.bin;type=application/octet-stream" \
     --dump-header "$out-headers.txt" --output "$out-response.html" \
     --write-out '\nHTTP Status: %{http_code}\nBytes Sent: %{size_upload}\n' "http://$NMC_HOST/Forms/app_upload_1" || echo "(upload connection ended early; checking card status)"
 
   say "Waiting for the card (up to 5 minutes)"
-  local i up=0
+  local i up=0 served paths path
   for i in $(seq 1 60); do
-    if curl -sS --connect-timeout 3 -o /dev/null "http://$NMC_HOST/default.htm" 2>/dev/null; then up=1; (( i > 6 )) && break; fi
+    code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 3 --max-time 5 -H "@$hdr" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/default.htm" 2>/dev/null) || code=000
+    if [[ "$code" == 200 ]]; then up=1; (( i > 6 )) && break; fi
     sleep 5
   done
-  (( up )) || die "Card did not answer after the upload. Use the serial Settings port to recover."
-  echo "Card is answering. Verify in a private browser window:"
-  echo "  http://$NMC_HOST/app_upload.htm  -> must show: $SUCCESS_TEXT"
-  echo "  http://$NMC_HOST/default.htm     -> sign in, check dashboard, Network and Access pages"
-  grep -q "$SUCCESS_TEXT" "$out-response.html" 2>/dev/null && echo "Upload response contained the Dell success message." || echo "Upload response did not contain the success message; a 302 alone is NOT confirmation."
+  (( up )) || die "Card did not return HTTP 200 after the upload. Use the serial Settings port to recover."
+  say "Verifying the actual UI served by the card"
+  paths=$(docker run --rm --network none -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 -c '
+import hashlib,json,pathlib,sys
+meta=json.loads(pathlib.Path("build/VALIDATION.json").read_text())
+assert hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()==meta["custom_sha256"],"Build metadata does not match selected BIN"
+print("/default.htm",*meta["repurposed_original_help_pages"],sep="\n")
+' "/work/dist/$base") || die "Unable to validate selected image metadata"
+  served=$(mktemp)
+  while IFS= read -r path; do
+    if ! curl -fsS --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$served" "http://$NMC_HOST$path" ||
+       ! cmp -s "$served" "$ROOT/build/served-native-ui$path"; then
+      rm -f "$served"
+      die "Live UI could not be matched to the built image at $path. Flash acceptance remains unverified; do not retry blindly."
+    fi
+  done <<< "$paths"
+  rm -f "$served"
+  echo "Live UI bytes match the verified firmware image."
+  echo "Management: http://$NMC_HOST/default.htm (use a private window or hard refresh)"
+  echo "Flash status: http://$NMC_HOST/app_upload.htm"
+  grep -q "$SUCCESS_TEXT" "$out-response.html" 2>/dev/null && echo "Upload response contained the Dell success message." || echo "Dell FLASH-write success text was not returned; verify the flash status separately."
+
 }
 
 case "${1:-}" in
