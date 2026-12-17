@@ -3,9 +3,11 @@
 # Run on the Docker host (dockeradm) from a checkout of this repository:
 #   deploy/deploy.sh build            build + test, never touches the card
 #   deploy/deploy.sh flash            flash the last built image (asks for the card password)
+#   deploy/deploy.sh verify           read-only check of last built image against live card
 #   deploy/deploy.sh all              build, then flash
 # Config: deploy/deploy.env (see deploy.env.example). The card password is only ever typed at the prompt.
 set -Eeuo pipefail
+umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${DEPLOY_ENV:-$ROOT/deploy/deploy.env}"
@@ -48,7 +50,7 @@ build() {
     node test_redesign_contract.js
     node test_config_write_contract.js
     node test_update_discovery.js
-    python3 -m unittest test_packer_capacity.py test_asset_codec.py test_js_assembly.py
+    python3 -m unittest test_packer_capacity.py test_asset_codec.py test_js_assembly.py test_live_ui_verification.py
     python3 build_native.py > build/build.log 2>&1 || { cat build/build.log; exit 1; }
     tail -n 40 build/build.log
     python3 -m unittest test_native_entry.py test_final_firmware_assets.py -v'
@@ -67,25 +69,30 @@ build() {
   echo "Image: dist/H910P_Custom_UI_${rev}.bin (limit $MAX_IMAGE_BYTES)"
 }
 
-flash() {
+prepare_image() {
   [[ -f "$ROOT/dist/.last" ]] || die "No built image; run: deploy/deploy.sh build"
   command -v curl >/dev/null && command -v base64 >/dev/null || die "curl and base64 are required on this host"
-  local bin base size
   bin="$(cat "$ROOT/dist/.last")"; base="$(basename "$bin")"
   [[ -f "$bin" ]] || die "Missing $bin"
   (cd "$ROOT/dist" && sha256sum -c "$base.sha256" >/dev/null) || die "Image checksum mismatch"
   size=$(wc -c < "$bin"); (( size <= MAX_IMAGE_BYTES )) || die "Image too large"
 
+}
+
+card_login() {
   say "Checking the card at $NMC_HOST"
   local base_code
   base_code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
   echo "Without a login the card answers HTTP $base_code (401 is expected)."
 
   # The login travels as an explicit Authorization header (the same way the UI sends it), kept in a private temp file.
-  local u pass hdr code
+  local u pass code
   read -r -p "Username for $NMC_HOST [$NMC_USER]: " u; NMC_USER="${u:-$NMC_USER}"
   read -r -s -p "Password for $NMC_USER@$NMC_HOST: " pass; echo
-  hdr=$(mktemp); chmod 600 "$hdr"; trap 'rm -f "$hdr"' RETURN
+  mkdir -p "$ROOT/build"
+  PRIVATE_DIR=$(mktemp -d "$ROOT/build/.verify.XXXXXX")
+  trap 'rm -rf -- "$PRIVATE_DIR"' EXIT
+  hdr="$PRIVATE_DIR/auth-header"
   printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$NMC_USER" "$pass" | base64 -w0)" > "$hdr"
   unset pass
   code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
@@ -94,7 +101,46 @@ flash() {
     die "Login not accepted by the card. Not flashing. (User names are case-sensitive and limited to 10 characters on this card.)"
   fi
   echo "Login accepted."
+}
 
+verify_live() {
+  local paths path code live="$PRIVATE_DIR/live" failed=0
+  mkdir -p "$live"
+  paths=$(docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py plan "/work/dist/$base") || return 1
+  say "Checking Dell FLASH status page (read only)"
+  code=$(curl -sS --compressed --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$PRIVATE_DIR/flash-status.htm" -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || code=000
+  if [[ "$code" == 200 ]] && grep -Fq "$SUCCESS_TEXT" "$PRIVATE_DIR/flash-status.htm"; then
+    echo "Dell reports successful FLASH write."
+  else
+    echo "Dell FLASH status: HTTP $code; explicit success text not present."
+  fi
+  say "Checking all live UI resources (read only)"
+  while IFS= read -r path; do
+    mkdir -p "$(dirname "$live$path")"
+    code=$(curl -sS --compressed --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$live$path" -w '%{http_code}' "http://$NMC_HOST$path") || code=000
+    if [[ "$code" != 200 ]]; then
+      echo "HTTP $code: $path"; rm -f "$live$path"; failed=1
+    fi
+  done <<< "$paths"
+  if ! docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py compare "/work/dist/$base" "/work/build/$(basename "$PRIVATE_DIR")/live"; then
+    failed=1
+  fi
+  (( failed == 0 )) || return 1
+  echo "Live UI matches the verified firmware image."
+  echo "Management: http://$NMC_HOST/default.htm (use a private window or hard refresh)"
+  echo "Flash status: http://$NMC_HOST/app_upload.htm"
+}
+
+verify() {
+  prepare_image
+  card_login
+  verify_live || die "Live image not confirmed; no firmware was uploaded. Do not reflash blindly."
+}
+
+flash() {
+  prepare_image
+  card_login
+  local answer code
   cat <<MSG
 
 About to flash $base ($size bytes) to $NMC_HOST. This is EXPERIMENTAL firmware.
@@ -119,32 +165,20 @@ MSG
     sleep 5
   done
   (( up )) || die "Card did not return HTTP 200 after the upload. Use the serial Settings port to recover."
-  say "Verifying the actual UI served by the card"
-  paths=$(docker run --rm --network none -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 -c '
-import hashlib,json,pathlib,sys
-meta=json.loads(pathlib.Path("build/VALIDATION.json").read_text())
-assert hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()==meta["custom_sha256"],"Build metadata does not match selected BIN"
-print("/default.htm",*meta["repurposed_original_help_pages"],sep="\n")
-' "/work/dist/$base") || die "Unable to validate selected image metadata"
-  served=$(mktemp)
-  while IFS= read -r path; do
-    if ! curl -fsS --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$served" "http://$NMC_HOST$path" ||
-       ! cmp -s "$served" "$ROOT/build/served-native-ui$path"; then
-      rm -f "$served"
-      die "Live UI could not be matched to the built image at $path. Flash acceptance remains unverified; do not retry blindly."
-    fi
-  done <<< "$paths"
-  rm -f "$served"
-  echo "Live UI bytes match the verified firmware image."
-  echo "Management: http://$NMC_HOST/default.htm (use a private window or hard refresh)"
-  echo "Flash status: http://$NMC_HOST/app_upload.htm"
-  grep -q "$SUCCESS_TEXT" "$out-response.html" 2>/dev/null && echo "Upload response contained the Dell success message." || echo "Dell FLASH-write success text was not returned; verify the flash status separately."
+  # RomPager may serve the previous image briefly while the card restarts.
+  # Never treat the first HTTP 200 or redirect as installation success.
+  for i in 1 2 3; do
+    if verify_live; then return 0; fi
+    if (( i < 3 )); then echo "Waiting for the new UI before rechecking."; sleep 15; fi
+  done
+  die "Live UI verification failed. No automatic reflash attempted."
 
 }
 
 case "${1:-}" in
   build) build ;;
   flash) flash ;;
+  verify) verify ;;
   all)   build; flash ;;
-  *) die "usage: $0 {build|flash|all}" ;;
+  *) die "usage: $0 {build|flash|verify|all}" ;;
 esac
