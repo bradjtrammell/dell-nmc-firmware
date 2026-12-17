@@ -50,7 +50,7 @@ build() {
     node test_redesign_contract.js
     node test_config_write_contract.js
     node test_update_discovery.js
-    python3 -m unittest test_packer_capacity.py test_asset_codec.py test_js_assembly.py test_live_ui_verification.py
+    python3 -m unittest test_packer_capacity.py test_asset_codec.py test_js_assembly.py test_live_ui_verification.py test_deploy_wait.py
     python3 build_native.py > build/build.log 2>&1 || { cat build/build.log; exit 1; }
     tail -n 40 build/build.log
     python3 -m unittest test_native_entry.py test_final_firmware_assets.py -v'
@@ -82,7 +82,7 @@ prepare_image() {
 card_login() {
   say "Checking the card at $NMC_HOST"
   local base_code
-  base_code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
+  base_code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 --max-time 15 -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Cannot reach http://$NMC_HOST from this host"
   echo "Without a login the card answers HTTP $base_code (401 is expected)."
 
   # The login travels as an explicit Authorization header (the same way the UI sends it), kept in a private temp file.
@@ -95,7 +95,7 @@ card_login() {
   hdr="$PRIVATE_DIR/auth-header"
   printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$NMC_USER" "$pass" | base64 -w0)" > "$hdr"
   unset pass
-  code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
+  code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 10 --max-time 15 -H "@$hdr" -D "$ROOT/dist/probe-headers.txt" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || die "Authentication probe failed to connect"
   if [[ "$code" != 200 ]]; then
     echo "Card answered HTTP $code to the login for user '$NMC_USER'. Response headers:"; sed 's/\r$//' "$ROOT/dist/probe-headers.txt"
     die "Login not accepted by the card. Not flashing. (User names are case-sensitive and limited to 10 characters on this card.)"
@@ -104,9 +104,9 @@ card_login() {
 }
 
 verify_live() {
-  local paths path code live="$PRIVATE_DIR/live" failed=0
-  mkdir -p "$live"
-  paths=$(docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py plan "/work/dist/$base") || return 1
+  local paths path code live
+  live=$(mktemp -d "$PRIVATE_DIR/live.XXXXXX") || return 1
+  paths=$(docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py plan "/work/dist/$base" </dev/null) || return 1
   say "Checking Dell FLASH status page (read only)"
   code=$(curl -sS --compressed --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$PRIVATE_DIR/flash-status.htm" -w '%{http_code}' "http://$NMC_HOST/app_upload.htm") || code=000
   if [[ "$code" == 200 ]] && grep -Fq "$SUCCESS_TEXT" "$PRIVATE_DIR/flash-status.htm"; then
@@ -114,18 +114,22 @@ verify_live() {
   else
     echo "Dell FLASH status: HTTP $code; explicit success text not present."
   fi
+  if [[ "$code" != 200 ]]; then
+    return 1
+  fi
   say "Checking all live UI resources (read only)"
   while IFS= read -r path; do
     mkdir -p "$(dirname "$live$path")"
-    code=$(curl -sS --compressed --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$live$path" -w '%{http_code}' "http://$NMC_HOST$path") || code=000
+    code=$(curl -sS --compressed --noproxy '*' --http1.0 --connect-timeout 5 --max-time 15 -H "@$hdr" -H 'Cache-Control: no-cache' -o "$live$path" -w '%{http_code}' "http://$NMC_HOST$path" </dev/null) || code=000
     if [[ "$code" != 200 ]]; then
-      echo "HTTP $code: $path"; rm -f "$live$path"; failed=1
+      echo "HTTP $code: $path; capture interrupted, will not compare partial resources."
+      rm -f "$live$path"
+      return 1
     fi
   done <<< "$paths"
-  if ! docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py compare "/work/dist/$base" "/work/build/$(basename "$PRIVATE_DIR")/live"; then
-    failed=1
+  if ! docker run --rm --network none -u "$(id -u):$(id -g)" -v "$ROOT:/work:ro" -w /work "$IMAGE_TAG" python3 tools/verify_live_ui.py compare "/work/dist/$base" "/work/build/$(basename "$PRIVATE_DIR")/$(basename "$live")" </dev/null; then
+    return 1
   fi
-  (( failed == 0 )) || return 1
   echo "Live UI matches the verified firmware image."
   echo "Management: http://$NMC_HOST/default.htm (use a private window or hard refresh)"
   echo "Flash status: http://$NMC_HOST/app_upload.htm"
@@ -135,6 +139,20 @@ verify() {
   prepare_image
   card_login
   verify_live || die "Live image not confirmed; no firmware was uploaded. Do not reflash blindly."
+}
+
+wait_for_live() {
+  local deadline=$((SECONDS + 600)) attempt=0
+  say "Waiting for the exact new firmware (10-minute retry window)"
+  while (( SECONDS < deadline )); do
+    attempt=$((attempt + 1))
+    echo "Live verification attempt $attempt"
+    if verify_live; then return 0; fi
+    if (( SECONDS >= deadline )); then break; fi
+    echo "New firmware not confirmed yet; waiting 15 seconds before rechecking."
+    sleep 15
+  done
+  die "Live UI verification timed out. No automatic reflash attempted. Run deploy/deploy.sh verify after the card returns."
 }
 
 flash() {
@@ -157,21 +175,9 @@ MSG
     --dump-header "$out-headers.txt" --output "$out-response.html" \
     --write-out '\nHTTP Status: %{http_code}\nBytes Sent: %{size_upload}\n' "http://$NMC_HOST/Forms/app_upload_1" || echo "(upload connection ended early; checking card status)"
 
-  say "Waiting for the card (up to 5 minutes)"
-  local i up=0 served paths path
-  for i in $(seq 1 60); do
-    code=$(curl -sS --noproxy '*' --http1.0 --connect-timeout 3 --max-time 5 -H "@$hdr" -o /dev/null -w '%{http_code}' "http://$NMC_HOST/default.htm" 2>/dev/null) || code=000
-    if [[ "$code" == 200 ]]; then up=1; (( i > 6 )) && break; fi
-    sleep 5
-  done
-  (( up )) || die "Card did not return HTTP 200 after the upload. Use the serial Settings port to recover."
-  # RomPager may serve the previous image briefly while the card restarts.
-  # Never treat the first HTTP 200 or redirect as installation success.
-  for i in 1 2 3; do
-    if verify_live; then return 0; fi
-    if (( i < 3 )); then echo "Waiting for the new UI before rechecking."; sleep 15; fi
-  done
-  die "Live UI verification failed. No automatic reflash attempted."
+  # A 302 or early HTTP 200 may precede the actual delayed reboot.
+  # Wait for the exact new payload, not merely a responding web server.
+  wait_for_live
 
 }
 
