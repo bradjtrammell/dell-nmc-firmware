@@ -56,7 +56,8 @@ U.configValidate=function(f,value){
  if(kind==='IPv4'&&(!/^(\d{1,3}\.){3}\d{1,3}$/.test(value)||value.split('.').some(function(n){return Number(n)>255||(n.length>1&&n.charAt(0)==='0')})))throw Error('Enter a valid IPv4 address');
  if(kind==='List'&&t.rest.split(',').indexOf(value)<0)throw Error('Choose an available option');
  if(['String','Email','Password'].indexOf(kind)>=0){
-  if(value.length>Number(t.rest||49))throw Error('Value exceeds the card length limit');
+  if(value.length>Number(t.rest||49))throw Error('Maximum '+Number(t.rest||49)+' characters allowed by the card.');
+  if(f.name==='System.Login'&&(value!==value.trim()||value.indexOf(':')>=0))throw Error('Username cannot contain a colon or surrounding spaces');
   if(kind==='Email'&&value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw Error('Enter a valid email address');
  }
  if(kind==='Integer'||kind==='Time'||kind==='Float'){
