@@ -50,5 +50,5 @@ assert.match(U.overview(),/Unable to update measurements/);
 assert.match(U.overview(),/Connection interrupted/);
 U.error='';
 const routes={overview:U.overview,electrical:U.electrical,outlets:U.outlets,events:U.eventsView,system:U.systemView,controls:U.controlsView};
-for(const [route] of U.pages){U.page=route;const result=(routes[route]||U.management)();assert.match(result,/<h1[\s>]/,route)}
+for(const [route] of U.pages){U.page=route;const result=(routes[route]||U.management)();assert.match(result,/<h1[\s>]/,route);assert.doesNotMatch(result,/href="\/[^"]+\.htm"|Open original Dell page/i,route)}
 console.log('PASS: all 15 management views, original logo, lock, telemetry, empty and connection states, output state, HTML escaping, local history');

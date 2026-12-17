@@ -5,17 +5,17 @@ U.pages=[
  ['electrical','Measurements','dashboard','chart','Power monitoring'],
  ['outlets','Output groups','dashboard','plug','Power monitoring'],
  ['events','Event history','dashboard','calendar','Power monitoring'],
- ['controls','UPS control','control','power','UPS operations','/ups_cntr.htm'],
- ['schedule','Weekly schedule','control','clock','UPS operations','/set_sche.htm'],
- ['shutdown','Shutdown parameters','control','sliders','UPS operations','/ups_conf.htm'],
- ['notification','Notification center','configuration','mail','Configuration','/ups_noti.htm'],
- ['network','Network','configuration','network','Configuration','/set_net.htm'],
- ['system','System','configuration','server','Configuration','/set_sys.htm'],
- ['clients','Shutdown clients','configuration','users','Configuration','/ups_cli.htm'],
- ['access','Access control','configuration','lock','Configuration','/ups_cont.htm'],
- ['snmp','SNMP','configuration','signal','Configuration','/set_snmp.htm'],
- ['time','Time & NTP','configuration','clock','Configuration','/set_time.htm'],
- ['firmware','Firmware','configuration','upload','Configuration','/app_upload.htm']
+ ['controls','UPS control','control','power','UPS operations'],
+ ['schedule','Weekly schedule','control','clock','UPS operations'],
+ ['shutdown','Shutdown parameters','control','sliders','UPS operations'],
+ ['notification','Notification center','configuration','mail','Configuration'],
+ ['network','Network','configuration','network','Configuration'],
+ ['system','System','configuration','server','Configuration'],
+ ['clients','Shutdown clients','configuration','users','Configuration'],
+ ['access','Access control','configuration','lock','Configuration'],
+ ['snmp','SNMP','configuration','signal','Configuration'],
+ ['time','Time & NTP','configuration','clock','Configuration'],
+ ['firmware','Firmware','configuration','upload','Configuration']
 ];
 U.icons={activity:'M4 13h4l3-8 4 14 3-6h3',chart:'M4 18V6m0 12h16M7 14l4-4 3 2 4-6',plug:'M9 3v6m6-6v6M8 9h8v3a4 4 0 0 1-8 0V9zm4 7v8m-4 0h8',calendar:'M4 6h16v14H4zM8 3v6m8-6v6M4 11h16',power:'M12 3v9m-5-6a8 8 0 1 0 10 0',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5v5l4 2',sliders:'M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-8 0v6',mail:'M3 5h18v14H3zM3 6l9 7 9-7',network:'M12 3v5M4 13h16M6 13v7m12-7v7M8 8h8M12 8v5',server:'M4 4h16v7H4zM4 13h16v7H4zM8 8h.01M8 17h.01',users:'M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-6 9v-2a6 6 0 0 1 12 0v2m3-15a4 4 0 0 1 0 8m2 7v-2a6 6 0 0 0-3-5',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',signal:'M3 19v-3m5 3v-7m5 7V8m5 11V4',upload:'M12 17V4m-5 5 5-5 5 5M4 17v4h16v-4',shield:'m12 2 8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z',refresh:'M20 7v5h-5M4 17v-5h5m10-4A8 8 0 0 0 5 9m0 6a8 8 0 0 0 14-1',arrow:'M5 12h14m-5-5 5 5-5 5',external:'M13 5h6v6m0-6-8 8M19 14v5H5V5h5',battery:'M3 7h16v10H3zM19 10h2v4',zap:'M13 2 5 13h7l-1 9 8-12h-7z',check:'M4 12l5 5L20 6',alert:'M12 3 2 21h20zM12 9v5m0 4h.01',menu:'M3 6h18M3 12h18M3 18h18',info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 8v6m0-9h.01'};
 U.ico=function(name,cls){return '<svg class="ic '+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(U.icons[name]||U.icons.info)+'"/></svg>'};
@@ -23,7 +23,6 @@ U.esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){ret
 U.money=function(n,suffix){return n===null?'--':(Math.round(n*10)/10).toLocaleString()+(suffix||'')};
 U.mark=function(label,good){return '<span class="mark '+(good?'ok':'caution')+'"><i></i>'+U.esc(label)+'</span>'};
 U.pageInfo=function(key){return U.pages.find(function(x){return x[0]===key})||U.pages[0]};
-U.nativeLink=function(url,label){return '<a class="btn btn-primary" href="'+U.esc(url)+'">'+U.ico('external')+U.esc(label||'Device resource')+'</a>'};
 U.btn=function(txt,id,icon){return '<button class="btn btn-quiet" id="'+id+'">'+U.ico(icon)+U.esc(txt)+'</button>'};
 U.row=function(a,b){return '<div class="value-row"><span>'+U.esc(a)+'</span><strong>'+U.esc(b)+'</strong></div>'};
 U.heading=function(k,t,d){return '<div class="page-head"><div><div class="page-meta">'+U.esc(k)+'</div><h1 tabindex="-1">'+U.esc(t)+'</h1><p>'+U.esc(d)+'</p></div></div>'};

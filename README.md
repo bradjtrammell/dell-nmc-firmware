@@ -12,7 +12,7 @@ The custom interface runs on real H910P hardware, but development and device-lev
 
 The H910P remains capable hardware, but its original management interface is dated and cumbersome to navigate. I wanted a single, modern place to see what the UPS is doing, manage its configuration, review events, and eventually update the management firmware without giving up local control or adding a separate service to the network.
 
-The interface is hosted by the NMC itself. A modern browser loads the UI and communicates directly with the card's existing endpoints. No cloud connection is required for UPS monitoring or native email notification.
+The interface is hosted by the NMC itself. Management views no longer link to the old Dell screens. They call the existing card-side handlers directly; this is not a replacement for the embedded authentication or UPS controller. A modern browser loads the UI and communicates directly with the card's existing endpoints. No cloud connection is required for UPS monitoring or native email notification.
 
 ## Hardware and firmware
 

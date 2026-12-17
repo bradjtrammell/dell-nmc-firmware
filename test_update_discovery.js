@@ -28,6 +28,12 @@ async function run(channel,releases){
  assert.match(html,/<form id="firmware-local-form" class="firmware-fields"><div class="firmware-field"><label for="firmware-file">/);
  assert.match(html,/<\/select><\/div><button[^>]+id="github-check"/);
  assert.match(html,/<input[^>]+id="firmware-file"[^>]+><\/div><button[^>]+id="firmware-install"/);
+ assert.match(html,/id="flash-status"/);assert.doesNotMatch(html,/href="\/app_upload.htm"/);
+ U.render=()=>{};U.request=async(path)=>{assert.equal(path,'/app_upload.htm');return 'SUCCESS : Firmware was successfully written in FLASH'};
+ await U.checkFlashStatus();assert.match(U.updater.flashStatus,/successful FLASH write.*not verified/);
+ U.request=async()=>'<html>Upload form</html>';await U.checkFlashStatus();assert.match(U.updater.flashStatus,/no explicit FLASH success/);
+ U.request=async()=>{throw Error('HTTP 401')};await U.checkFlashStatus();assert.match(U.updater.flashStatus,/unavailable.*401/);
+ console.log('PASS: in-console FLASH status; no legacy-page handoff or false installation verification');
  console.log('PASS: shared firmware field layout and correctly associated labels');
  console.log('PASS: prerelease visibility, stable selection, beta pinned to SHA, draft/research rejection');
 })().catch(e=>{console.error(e);process.exitCode=1});
