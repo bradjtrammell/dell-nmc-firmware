@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — Managed UPS console
+
+- Current product version is 0.6.0, without a prerelease suffix. The independent C firmware remains a separate research track.
+- Consolidates the redesigned 15-page management console, readiness and sign-in, authenticated telemetry, corrected UPS artwork, configuration readback, firmware discovery, lossless packaging and read-only live resource verification from the preceding development builds.
+- Stable publication requires successful qualification of the exact built image on the physical H910P card. This entry does not assert that hardware acceptance has occurred.
+
 ## 0.5.11-beta.6 — Console consistency and release discovery candidate
 
 - Align management settings, notification tables, operational summaries and recent event severity presentation with the approved enterprise console.

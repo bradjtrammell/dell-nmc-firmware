@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(__dirname+'/source/ui-updates.js','utf8');
 const asset=name=>({name,browser_download_url:'https://github.com/bradjtrammell/dell-nmc-firmware/releases/download/test/'+name});
 const research={tag_name:'v0.6.0-alpha.1',prerelease:true,draft:false,target_commitish:'1501515',assets:[asset('H910P-RESEARCH-DO-NOT-FLASH.bin')]};
-const stable={tag_name:'v0.5.12',prerelease:false,draft:false,assets:[asset('H910P_Custom_UI.bin')]};
+const stable={tag_name:'v0.6.0',prerelease:false,draft:false,assets:[asset('H910P_Custom_UI_v0.6.0.bin')]};
 const beta={tag_name:'v0.5.11-beta.5',prerelease:true,draft:false,target_commitish:'f18ee1b',assets:[asset('H910P_Custom_UI.bin')]};
 async function run(channel,releases){
  let request;

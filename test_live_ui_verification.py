@@ -23,8 +23,8 @@ class LiveVerificationTests(unittest.TestCase):
         self.binary = self.root / "test.bin"
         self.binary.write_bytes(b"firmware fixture")
         self.paths = ["/default.htm", "/Help/hlpconf.htm", "/Help/hlpnetw.htm"]
-        self.make_ui(self.expected, "0.5.11-beta.7")
-        self.make_ui(self.live, "0.5.11-beta.7")
+        self.make_ui(self.expected, "0.6.0")
+        self.make_ui(self.live, "0.6.0")
         (self.root / "build/VALIDATION.json").write_text(json.dumps({
             "custom_sha256": digest(self.binary.read_bytes()),
             "repurposed_original_help_pages": [self.paths[-1], self.paths[1]]
@@ -56,14 +56,14 @@ class LiveVerificationTests(unittest.TestCase):
         ok, log = self.outcome()
         self.assertTrue(ok, log)
         self.assertIn("ROM PADDING ONLY", log)
-        self.assertIn("Live UI version: 0.5.11-beta.7", log)
+        self.assertIn("Live UI version: 0.6.0", log)
 
     def test_old_firmware_and_changed_bootstrap(self):
-        self.make_ui(self.live, "0.5.11-beta.6")
+        self.make_ui(self.live, "0.5.11-beta.7")
         ok, log = self.outcome()
         self.assertFalse(ok)
-        self.assertIn("Live UI version: 0.5.11-beta.6", log)
-        self.make_ui(self.live, "0.5.11-beta.7")
+        self.assertIn("Live UI version: 0.5.11-beta.7", log)
+        self.make_ui(self.live, "0.6.0")
         f = self.live / self.paths[-1].lstrip("/")
         f.write_bytes(f.read_bytes().replace(b"Browser lacks gzip support", b"Changed"))
         self.assertFalse(self.outcome()[0])

@@ -7,6 +7,7 @@ for(const name of ['ui-data.js','ui-state.js','ui-view.js','ui-pages.js','ui-con
  vm.runInContext(fs.readFileSync(__dirname+'/source/'+name,'utf8'),ctx,{filename:name});
 }
 const U=ctx.U;
+assert.equal(U.uiVersion,'0.6.0');
 const logo='data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(__dirname+'/source/dell-white.svg','utf8'));
 U.rackImage='data:image/webp;base64,'+fs.readFileSync(__dirname+'/source/ups-rack.webp').toString('base64');
 U.embedLogo(logo);U.installConsole();

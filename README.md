@@ -2,9 +2,9 @@
 
 A modern, locally hosted management interface for the Dell H910P Network Management Card. This project modernizes the interface **inside the NMC firmware**, preserving the card's hardware and Dell's underlying UPS communications. The goal is a complete replacement for the original browser interface—not a separate dashboard or an always-on management server.
 
-**Stable release: v0.5.10** · Dell-derived embedded UI firmware · **Next generation: v0.6.x native firmware replacement (in development)**
+**Current product version: v0.6.0** · Dell-derived embedded UPS management firmware · Stable publication pending physical-card acceptance
 
-v0.6.x is a complete firmware architecture rework, not another HTML patch. It targets an independently built NMC application, native JSON API, hardware UPS interface, authentication, notifications and update/recovery system. The current source tree's v0.5 patcher and its existing beta UI do **not** yet implement that firmware. [Read the v0.6 architecture decision](docs/adr-0002-v06-independent-firmware.md).
+Version 0.6.0 is the complete managed UPS console release line, using Dell’s existing card firmware and the redesigned embedded management interface. Independent ARM7/C firmware development is a separate research track; it is not required for this release and its research artifacts are not installable console updates.
 
 The custom interface runs on real H910P hardware, but development and device-level qualification are ongoing. Critical UPS power-control, recovery, and update operations must be validated before this firmware is used in a production environment.
 
@@ -21,10 +21,11 @@ The interface is hosted by the NMC itself. A modern browser loads the UI and com
 | Management card | Dell H910P, revision A06 |
 | Base firmware | Dell 01.18.0005 |
 | UPS example | Dell UPS Rack 1920W / 1500W LV |
-| Release baseline | **v0.5.10** |
-| Firmware file | `H910P_Custom_UI_v0.5.10.bin` |
-| Image size | **1,517,026 bytes** |
-| SHA-256 | `e3adea74aad966c15e87f9fdb7407bb9d9d810e20158da54bad639466f70b8bb` |
+| Current console version | **v0.6.0** |
+| Historical reference build | **v0.5.10** |
+| Historical firmware file | `H910P_Custom_UI_v0.5.10.bin` |
+| Historical image size | **1,517,026 bytes** |
+| Historical SHA-256 | `e3adea74aad966c15e87f9fdb7407bb9d9d810e20158da54bad639466f70b8bb` |
 
 The firmware builder enforces Dell's original 1,517,029-byte image-size ceiling and validates the packed resources, checksum and image structure. Passing those checks does not replace testing on a physical card.
 
@@ -42,10 +43,10 @@ The dashboard reads live UPS telemetry and presents battery, load, power flow an
 
 | Channel | Git branch | Purpose |
 | --- | --- | --- |
-| **Release** | `main` | Approved firmware baseline. Currently **v0.5.10**. |
+| **Release** | `main` | Stable console releases, beginning with the v0.6.0 publication target. |
 | **Beta** | `dev` | Continuing development, fixes and hardware qualification. |
 
-`main` remains the v0.5.10 stable baseline. Work on the independent v0.6.x firmware belongs on `dev` until its native image is hardware-qualified, reviewed and explicitly promoted. Existing dev v0.5.11 beta patcher code remains historical/compatibility work and does not become v0.6 firmware by changing its version text. The firmware-update interface is being developed to offer a **Release / Beta** selector. Release checks must use published GitHub firmware assets and verify their integrity; choosing `dev` must not treat an arbitrary source commit as a flashable image. The optional update mechanism is not a transactional on-device installer with rollback yet.
+The embedded console at version 0.6.0 is developed on `fix/access-control-session` pending hardware acceptance and release promotion. The historical 0.5.x builds remain reference builds, not the current product version. Independent firmware research remains separate. The firmware-update interface is being developed to offer a **Release / Beta** selector. Release checks must use published GitHub firmware assets and verify their integrity; choosing `dev` must not treat an arbitrary source commit as a flashable image. The optional update mechanism is not a transactional on-device installer with rollback yet.
 
 ## Getting started
 
@@ -148,7 +149,7 @@ build/                  Generated outputs (gitignored)
 
 ## Current limitations
 
-This is usable experimental firmware, not a completed production replacement. Full device-level verification of power and configuration writes, transport security, browser authentication edge cases, native webhook transport, update rollback and recovery remains in progress. The built-in GitHub firmware discovery and manual upload controls are **not** a verified automatic update-and-rollback system.
+Version 0.6.0 is the intended production console release; publication still requires physical-card acceptance. Full device-level verification of power and configuration writes, transport security, browser authentication edge cases, native webhook transport, update rollback and recovery remains in progress. The built-in GitHub firmware discovery and manual upload controls are **not** a verified automatic update-and-rollback system.
 
 For changes, see [CHANGELOG](CHANGELOG.md). For console research, see [Serial Settings port](docs/serial-settings-port.md).
 
@@ -158,19 +159,19 @@ For changes, see [CHANGELOG](CHANGELOG.md). For console research, see [Serial Se
 
 Before publishing a firmware BIN, run the [offline release preflight and publication commands](docs/release-quality-gate.md). The checks establish exact BIN identity, header and CRC correctness, size compatibility, and native asset structure. Stable releases additionally require hardware acceptance. Neither release discovery nor offline checks are automatic on-card installation or rollback.
 
-## v0.6 hardware evidence
+## Independent firmware research: hardware evidence
 
 The original Dell image and vendor release notes have been analyzed for NS7520/ThreadX identity, ARM startup and flash storage. See [confirmed hardware evidence and recovery limits](docs/h910p-v06-hardware-evidence.md). These findings are offline and do not establish the installed flash/RAM capacity or safe native firmware recovery.
 
-## Native v0.6 independent firmware feasibility
+## Independent native firmware feasibility
 
-The v0.6 native ARM7 application path is now **proven at the offline code-generation and image-format level**. The original Dell 01.16 and 01.18 images contain the same separately packaged boot/recovery executable, and an independent ARM7 program successfully passed OEM-style compression, header and CRC round-trip validation. Actual on-card boot, recovery, memory geometry and UPS bus implementation are still open safety gates. See [v0.6 feasibility decision](docs/v06-independent-firmware-feasibility.md). Stable v0.5.10 remains unchanged.
+The v0.6 native ARM7 application path is now **proven at the offline code-generation and image-format level**. The original Dell 01.16 and 01.18 images contain the same separately packaged boot/recovery executable, and an independent ARM7 program successfully passed OEM-style compression, header and CRC round-trip validation. Actual on-card boot, recovery, memory geometry and UPS bus implementation are still open safety gates. See [v0.6 feasibility decision](docs/v06-independent-firmware-feasibility.md). The independent research image is not a console release.
 
-## v0.6 independent native C development environment
+## Independent native C development environment
 
 The [`v06/`](v06/) directory now contains the **first actual independent-firmware code**, not another patch of Dell firmware: a freestanding C99 JSON API core compiling for big-endian ARM7TDMI, a loopback-only POSIX HTTP simulator using that same core, capability-gated outputs, end-to-end tests, and offline ARM object verification.
 
-**Not yet a flashable image.** No live UPS drivers, flash startup/bootloader integration, secure credential store, or hardware-control commands are present. The simulator reports every reading as simulated and denies all write methods. The existing `build_native.py` remains exclusively the old Dell-image patcher for v0.5.x; never use it to label a new v0.6 firmware.
+**Not yet a flashable image.** No live UPS drivers, flash startup/bootloader integration, secure credential store, or hardware-control commands are present. The simulator reports every reading as simulated and denies all write methods. The existing `build_native.py` builds the Dell-derived 0.6.0 console, not the independent C application.
 
 Run on a development Linux system:
 

@@ -131,7 +131,7 @@ def main():
   report['event_severity_filter_and_search']='PASS'
   page.screenshot(path=str(ROOT/'build'/'events-desktop.png'),full_page=True)
   page.locator('#sidebar [data-page="firmware"]').click()
-  assert page.get_by_text('v0.5.11-beta.4').count()>=1
+  assert page.get_by_text('v0.6.0').count()>=1
   assert page.locator('#github-check').count()==1
   assert page.locator('#firmware-file').count()==1
   assert page.locator('#firmware-channel').count()==1
