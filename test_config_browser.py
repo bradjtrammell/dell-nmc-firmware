@@ -25,7 +25,7 @@ window.fetch=async function(url,opt){
   if(b==='objectName=UPS.*')response='<GET_OBJECT><OBJECT name="UPS.PowerSummary.PercentLoad">53</OBJECT><OBJECT name="UPS.PowerSummary.RemainingCapacity">100</OBJECT><OBJECT name="UPS.OutletSystem.Outlet[1].PresentStatus.SwitchOnOff">1</OBJECT></GET_OBJECT>';
   else if(b==='objectName=System.*')response='<GET_OBJECT>'+Object.keys(window.__current).map(function(k){return '<OBJECT name="'+k+'">'+window.__current[k]+'</OBJECT>'}).join('')+'</GET_OBJECT>';
   else {var name=decodeURIComponent(String(b).slice(11));response='<GET_OBJECT><OBJECT name="'+name+'">'+(window.__current[name]||'')+'</OBJECT></GET_OBJECT>'}
- }else if(url==='/configuration_descriptor.xml')response="<SYSTEM_CONFIG><GROUP id=\"Network\"><ITEM object=\"System.Network.IPMask\" type=\"IPv4\" access=\"RW\"/><ITEM object=\"System.Network.DHCP\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Network.SmtpServer.HostName\" type=\"String:49\" access=\"RW\"/></GROUP><GROUP id=\"Email.Common\"><ITEM object=\"System.Email.Sender\" type=\"Email:59\" access=\"RW\"/><ITEM object=\"System.Email.Subject\" type=\"String:40\" access=\"RW\"/></GROUP><GROUP id=\"Email.Email[0]\"><ITEM object=\"System.Email[0].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[0].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[1]\"><ITEM object=\"System.Email[1].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[1].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[2]\"><ITEM object=\"System.Email[2].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[2].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[3]\"><ITEM object=\"System.Email[3].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[3].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP><GROUP id=\"Security\"><ITEM object=\"System.Security.Password\" type=\"Password:30\" access=\"RW\"/></GROUP><GROUP id=\"Time\"><ITEM object=\"System.Time.NTPServer\" type=\"String:49\" access=\"RW\"/></GROUP><GROUP id=\"Control.Outlet[1]\" hidden=\"TRUE\"><ITEM object=\"System.Outlet[1].OffDelay\" type=\"Time:0..99999\" access=\"RW\"/></GROUP></SYSTEM_CONFIG>";
+ }else if(url==='/configuration_descriptor.xml')response="<SYSTEM_CONFIG><GROUP id=\"Network\"><ITEM object=\"System.Network.IPMask\" type=\"IPv4\" access=\"RW\"/><ITEM object=\"System.Network.DHCP\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Network.SmtpServer.HostName\" type=\"String:49\" access=\"RW\"/></GROUP><GROUP id=\"Email.Common\"><ITEM object=\"System.Email.Sender\" type=\"Email:59\" access=\"RW\"/><ITEM object=\"System.Email.Subject\" type=\"String:40\" access=\"RW\"/></GROUP><GROUP id=\"Email.Email[0]\"><ITEM object=\"System.Email[0].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[0].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[0].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[1]\"><ITEM object=\"System.Email[1].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[1].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[1].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[2]\"><ITEM object=\"System.Email[2].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[2].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[2].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP>\n<GROUP id=\"Email.Email[3]\"><ITEM object=\"System.Email[3].Recipient\" type=\"Email:99\" access=\"RW\"/><ITEM object=\"System.Email[3].Selected\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.Discharging\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.RunTimeToShutdown\" type=\"Boolean\" access=\"RW\"/><ITEM object=\"System.Email[3].EventList.InternalFailure.1\" type=\"Boolean\" access=\"RW\"/></GROUP><GROUP id=\"Access\"><ITEM object=\"System.Security.Password\" type=\"Password:30\" access=\"RW\"/></GROUP><GROUP id=\"Time\"><ITEM object=\"System.Time.NTPServer\" type=\"String:49\" access=\"RW\"/></GROUP><GROUP id=\"Control.Outlet[1]\" hidden=\"TRUE\"><ITEM object=\"System.Outlet[1].OffDelay\" type=\"Time:0..99999\" access=\"RW\"/></GROUP></SYSTEM_CONFIG>";
  else if(url==='/Forms/set_obj_2'){
   var f=b.get('objectList');var xml=await f.text();window.__writes.push({filename:f.name,xml:xml});
   var parsed=new DOMParser().parseFromString(xml,'application/xml');
@@ -51,7 +51,7 @@ def main():
   page.locator('#signin-pass').fill('admin')
   page.locator('#signin-button').click()
   page.get_by_text('53%',exact=True).first.wait_for(timeout=15000)
-  page.locator('[data-page="network"]').click()
+  page.locator('#sidebar [data-page="network"]').click()
   page.locator('.setting-row').first.wait_for(timeout=12000)
   assert page.locator('.setting-row').count()==2
   assert page.locator('input[type=password]').count()==0
@@ -82,7 +82,7 @@ def main():
   page.locator('#settings-search').fill('')
   assert page.locator('.setting-row:not([hidden])').count()==2
   report['instant_settings_search']='PASS'
-  page.locator('[data-page="notification"]').click()
+  page.locator('#sidebar [data-page="notification"]').click()
   page.locator('.destination-table').wait_for(timeout=15000)
   assert page.locator('.destination-table thead th').all_text_contents()==['Destination','Type','Status','Actions']
   assert page.locator('.destination-table tbody tr').count()==1
@@ -113,14 +113,14 @@ def main():
   assert page.locator('.destination-table tbody tr').count()==1
   assert len(page.evaluate('window.__writes'))>=3
   report['recipient_modal_saves_with_confirmed_device_readback']='PASS'
-  page.locator('[data-page="access"]').click()
+  page.locator('#sidebar [data-page="access"]').click()
   assert page.locator('.setting-row').count()==1
   assert page.get_by_text('private-value').count()==0
   page.get_by_role('button',name='Edit Security Password').click()
   assert page.locator('dialog[open] input[type="password"]').input_value()==''
   page.get_by_role('button',name='Cancel').click()
   report['secret_values_never_exposed']='PASS'
-  page.locator('[data-page="events"]').click()
+  page.locator('#sidebar [data-page="events"]').click()
   page.get_by_text('Low Battery Warning').wait_for(timeout=10000)
   page.locator('#event-level').select_option('critical')
   assert page.locator('.event-table-row:not([hidden])').count()==1
@@ -130,14 +130,14 @@ def main():
   assert page.locator('.event-table-row:not([hidden])').count()==1
   report['event_severity_filter_and_search']='PASS'
   page.screenshot(path=str(ROOT/'build'/'events-desktop.png'),full_page=True)
-  page.locator('[data-page="firmware"]').click()
-  assert page.get_by_text('v0.5.11-beta.3').count()>=1
+  page.locator('#sidebar [data-page="firmware"]').click()
+  assert page.get_by_text('v0.5.11-beta.4').count()>=1
   assert page.locator('#github-check').count()==1
   assert page.locator('#firmware-file').count()==1
   assert page.locator('#firmware-channel').count()==1
   page.screenshot(path=str(ROOT/'build'/'firmware-updater-desktop.png'),full_page=True)
   report['github_release_check_and_local_firmware_upload_controls']='PASS'
-  page.locator('[data-page="controls"]').click()
+  page.locator('#sidebar [data-page="controls"]').click()
   assert page.locator('[data-power]').count()>=1
   assert page.get_by_role('button',name='Power off').count()==1
   page.get_by_role('button',name='Power off').click()
@@ -155,19 +155,19 @@ def main():
        Promise.resolve({ok:true,status:200,text:async()=>'<html>error</html>'}) : old(url,options);
    U.config.loaded=false;
   }""")
-  page.locator('[data-page="network"]').click()
+  page.locator('#sidebar [data-page="network"]').click()
   page.evaluate('U.loadConfig()')
   page.get_by_text('OEM field catalog.',exact=False).wait_for(timeout=12000)
   assert page.locator('.setting-row').count()>=1
-  page.locator('[data-page="notification"]').click()
+  page.locator('#sidebar [data-page="notification"]').click()
   assert page.locator('.destination-table tbody tr').count()>=1
   report['malformed_descriptor_falls_back_to_exact_oem_catalog']='PASS'
   page.evaluate("""() => {
     U.config.valuesLive=false;
   }""")
-  page.locator('[data-page="network"]').click()
+  page.locator('#sidebar [data-page="network"]').click()
   page.locator('[data-edit]').first.click()
-  assert page.get_by_text('Editing is disabled until the card supplies live configuration values',exact=False).count()>0
+  assert page.get_by_text('Editing needs live values',exact=False).count()>0
   report['no_configuration_writes_without_live_values']='PASS'
   # Real GitHub API response is simulated; no firmware upload is attempted.
   page.evaluate("""() => {
@@ -175,7 +175,7 @@ def main():
     window.fetch=(url,options)=>String(url).startsWith('https://api.github.com/') ?
      Promise.resolve({ok:true,status:200,json:async()=>({name:'Test release',tag_name:'v0.5.10',html_url:'https://github.com/bradjtrammell/dell-nmc-firmware/releases/tag/v0.5.10',assets:[{name:'H910P_test.bin',browser_download_url:'https://github.com/bradjtrammell/dell-nmc-firmware/releases/download/v0.5.10/H910P_test.bin'}]})}) : old(url,options);
   }""")
-  page.locator('[data-page="firmware"]').click()
+  page.locator('#sidebar [data-page="firmware"]').click()
   page.locator('#github-check').click()
   page.get_by_text('Test release').wait_for(timeout=10000)
   assert page.locator('a[href*="H910P_test.bin"]').count()==1

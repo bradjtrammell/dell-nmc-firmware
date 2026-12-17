@@ -82,6 +82,7 @@ On Linux, from the repository root:
 
 ```bash
 python3 -m pip install -r requirements-build.txt
+npm ci            # build-time JavaScript minifier (terser); nothing from npm ships in the firmware
 python3 build_native.py
 ```
 
@@ -92,6 +93,7 @@ The build is offline; it does not contact or flash an NMC. Inspect `build/VALIDA
 ```bash
 python3 -m unittest test_auth_credentials.py -v
 node test_session_restore.js
+node test_schema_contract.js
 python3 test_native_entry.py
 python3 test_final_firmware_assets.py
 python3 -m unittest discover -s tools -p 'test_*.py' -v

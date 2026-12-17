@@ -10,6 +10,7 @@ import re
 import sys
 from h910p_rebuild import read_image, ValidationError, crc32_netos
 from rompager_map import discover
+from native_entry import parse_entry_paths, ENTRY_LIMIT
 
 FACTORY_SIZE = 1_517_029
 PATTERN = re.compile(r'H910P_Custom_UI_v(\d+\.\d+\.\d+(?:-beta\.\d+)?)\.bin\Z')
@@ -50,16 +51,18 @@ def verify(path:Path,expected_sha256:str) -> dict:
     default=static_text(img.unpacked,table['/default.htm'])
     index=static_text(img.unpacked,table['/index.htm'])
     if default!=index:raise ValidationError('Default and index entry pages disagree')
-    parser=Scripts();parser.feed(default)
-    if parser.frames:raise ValidationError('Old frame-based UI entry remains')
-    if len(parser.paths)<14:raise ValidationError('Incomplete statically ordered UI loader')
-    if len(parser.paths)!=len(set(parser.paths)) or any(('/'+p) not in table for p in parser.paths):
-        raise ValidationError('Missing or repeated bundled script resources')
-    if any(table['/'+p]['mime_enum']!=21 for p in parser.paths):
+    if len(default.encode('ascii')) > ENTRY_LIMIT:
+        raise ValidationError('Native landing page exceeds fixed capacity')
+    paths=parse_entry_paths(default)
+    if len(paths)<2 or paths[-1]!='/Help/hlpnetw.htm':
+        raise ValidationError('Incomplete parser-ordered UI loader')
+    if any(p not in table for p in paths):
+        raise ValidationError('Missing bundled script resources')
+    if any(table[p]['mime_enum']!=21 for p in paths):
         raise ValidationError('Incorrect MIME type for a bundled script')
     return {'status':'offline-verified','file':path.name,'version':match.group(1),'size':len(raw),
             'sha256':digest,'factory_size_margin':FACTORY_SIZE-len(raw),
-            'crc_valid':crc32_netos(raw)==0,'startup_resources':len(parser.paths),
+            'crc_valid':crc32_netos(raw)==0,'startup_resources':len(paths),
             'entry_routes':['/default.htm','/index.htm'],
             'hardware_boot':'NOT_TESTED','flash_write':'NOT_TESTED','rollback':'NOT_AVAILABLE'}
 

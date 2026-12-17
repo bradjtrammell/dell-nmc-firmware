@@ -16,12 +16,15 @@ SRC=ROOT/'source'
 class BrowserAuthContract(unittest.TestCase):
     def test_form_login_uses_explicit_authorization_without_browser_auth_cache(self):
         src=(SRC/'ui-auth.js').read_text()
-        self.assertIn("fetch('/app_upload.htm'",src)
+        self.assertIn("['/app_upload.htm',{}]",src)
         self.assertIn("credentials:'omit'",src)
-        self.assertIn("headers:{Authorization:header}",src)
-        self.assertNotRegex(src,r"fetch\('/app_upload\.htm'.*credentials:'same-origin'")
+        self.assertIn("headers:Object.assign({Authorization:header}",src)
+        self.assertNotIn("credentials:'same-origin'",src)
         self.assertIn("redirect:'error'",src)
-        self.assertIn('if(r.status===401||r.status===403)',src)
+        self.assertIn('if(r===401||r===403)',src)
+        # a wrong login must be refused by a resource before it can prove a right one
+        self.assertIn("Basic Ym9ndXM6Ym9ndXM=",src)
+        self.assertIn('does not enforce authentication',src)
         self.assertIn('Sign-in timed out.',src)
 
     def test_authenticated_nmc_requests_do_not_solicit_browser_credentials(self):
@@ -43,6 +46,12 @@ class BrowserAuthContract(unittest.TestCase):
         self.assertIn('U.checkAuth(cached[1])',src)
         self.assertIn('U.forget();U.auth.header=',src)
         self.assertIn("U.login=function()",src)
+        self.assertIn('U.authLost=function',src)
+        self.assertIn("U.bridge.token=''",src)
+
+    def test_expired_session_returns_to_sign_in(self):
+        src=(SRC/'ui-data.js').read_text()
+        self.assertIn('if(r.status===401){U.authLost()',src)
 
     def test_xml_transport_is_serialized_and_reads_retried(self):
         src=(SRC/'ui-data.js').read_text()

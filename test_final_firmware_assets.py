@@ -11,6 +11,9 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'tools'))
 from h910p_rebuild import read_image,load_zip
 from rompager_map import discover
+from native_entry import parse_entry_paths
+from asset_codec import decode as decode_assets
+from asset_transform import unpack as restore_assets
 
 class FirmwareEmbeddedAssetTests(unittest.TestCase):
     @classmethod
@@ -44,11 +47,14 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
             '\n'.join(self.contents(n).decode('ascii') for n in self.meta['repurposed_original_help_pages'])
         ))
         self.assertEqual(len(encoded),self.meta['encoded_ui_bytes'])
-        self.assertEqual(self.meta['embedded_encoding'],'base85')
-        app=gzip.decompress(base64.b85decode(encoded)[:self.meta['compressed_ui_bytes']])
-        self.assertIn(b"U.uiVersion='0.5.11-beta.3'",app)
+        self.assertIn(self.meta['embedded_encoding'],('base85','base122'))
+        app=restore_assets(gzip.decompress(decode_assets(encoded,self.meta['compressed_ui_bytes'],self.meta['embedded_encoding'])),self.meta.get('asset_transform','none'))
+        version=re.search(rb"U\.uiVersion='[0-9a-z.\-]+'",(ROOT/'source/ui-console.js').read_bytes())
+        self.assertIsNotNone(version)
+        self.assertIn(version.group(),app)
         self.assertIn(b'U.startApp',app)
         self.assertIn(b'</svg>',app)
+        self.assertIn(base64.b64encode((ROOT/'source/ups-rack.webp').read_bytes()),app)
         self.assertTrue(app.lstrip().startswith(b'.sr-only{'))
 
     def test_no_retired_resource_reused_for_asset(self):
@@ -66,7 +72,7 @@ class FirmwareEmbeddedAssetTests(unittest.TestCase):
 
     def test_default_serves_embedded_console(self):
         self.assertEqual(self.contents('/default.htm').rstrip(),self.contents('/index.htm').rstrip())
-        self.assertEqual(self.contents('/default.htm').count(b'<script src='),self.meta['native_default_script_count'])
+        self.assertEqual(len(parse_entry_paths(self.contents('/default.htm').decode('ascii'))),self.meta['native_default_script_count'])
         self.assertEqual(self.table['/default.htm']['mime_enum'],self.table['/index.htm']['mime_enum'])
 
     def test_original_stylesheet_still_has_content(self):

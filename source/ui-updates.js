@@ -2,28 +2,37 @@
  * Browser HTTP upload cannot select HTTP/1.0. Device confirmation is authoritative.
  */
 U.updater={checking:false,release:null,error:'',busy:false,result:'',file:null,channel:'main'};
+U.releaseAssets=function(r){return (r.assets||[]).filter(function(a){return /^H910P[_-].*\.bin$/i.test(a.name||'')&&!/research|not[-_ ]?flash|do[-_ ]?not[-_ ]?flash/i.test(a.name)&&/^https:\/\/github\.com\/bradjtrammell\/dell-nmc-firmware\/releases\/download\//.test(a.browser_download_url||'')})};
 U.checkGitHub=function(){
  if(U.updater.checking)return;
  U.updater.checking=true;U.updater.error='';U.updater.release=null;U.render(false);var channel=U.updater.channel;
  var c=new AbortController(),timer=setTimeout(function(){c.abort()},12000);
- fetch('https://api.github.com/repos/bradjtrammell/dell-nmc-firmware/releases'+(channel==='dev'?'?per_page=30':'/latest'),{
+ fetch('https://api.github.com/repos/bradjtrammell/dell-nmc-firmware/releases?per_page=30',{
   method:'GET',cache:'no-store',signal:c.signal,headers:{Accept:'application/vnd.github+json'}
- }).then(function(r){if(r.status===404)throw Error('No firmware release is published.');if(!r.ok)throw Error('GitHub returned HTTP '+r.status);return r.json()})
- .then(function(r){if(channel==='dev')r=Array.isArray(r)?r.find(function(x){return x.prerelease&&!x.draft&&x.target_commitish==='dev'}):null;if(!r)throw Error('No published dev beta firmware');var assets=(r.assets||[]).filter(function(a){return /^H910P[_-].*\.bin$/i.test(a.name||'')&&/^https:\/\/github\.com\//.test(a.browser_download_url||'')});
-  U.updater.release={name:String(r.name||r.tag_name||'Release'),tag:String(r.tag_name||''),url:r.html_url,assets:assets};
-  if(!assets.length)U.updater.error='No compatible H910P BIN in this release.';
+ }).then(function(r){if(!r.ok)throw Error('GitHub returned HTTP '+r.status);return r.json()})
+ .then(function(list){
+  if(!Array.isArray(list))throw Error('Invalid GitHub release response.');
+  var published=list.filter(function(r){return r&&!r.draft}),ready=published.filter(function(r){
+   var tag=r.tag_name||'';
+   return (channel==='dev'?r.prerelease&&/^v?\d+\.\d+(?:\.\d+)?-beta(?:[.-]\d+)?$/i.test(tag):!r.prerelease&&/^v?\d+\.\d+(?:\.\d+)?$/.test(tag))&&U.releaseAssets(r).length;
+  });
+  var r=ready[0];
+  if(!r){var research=published.find(function(x){return /alpha|research/i.test(x.tag_name||'')});if(research)U.updater.release={name:String(research.name||research.tag_name),tag:String(research.tag_name),url:research.html_url,assets:[]};
+   throw Error('No installable '+(channel==='dev'?'beta':'stable')+' H910P firmware is published.'+(research?' Research releases cannot be installed.':''));
+  }
+  U.updater.release={name:String(r.name||r.tag_name||'Release'),tag:String(r.tag_name||''),url:r.html_url,assets:U.releaseAssets(r)};
  }).catch(function(e){U.updater.error=e.name==='AbortError'?'GitHub request timed out.':e.message})
  .finally(function(){clearTimeout(timer);U.updater.checking=false;if(U.page==='firmware')U.render(false)});
 };
 U.updaterView=function(){var r=U.updater.release,assets=r?r.assets:[];
  return '<section class="setting-section"><div class="setting-section-head"><h2>Firmware releases</h2><span>GitHub</span></div><div class="maintenance-text">'+
-  '<label for="firmware-channel">Update channel</label><select id="firmware-channel" '+(U.updater.checking?'disabled':'')+'><option value="main" '+(U.updater.channel==='main'?'selected':'')+'>Release (main)</option><option value="dev" '+(U.updater.channel==='dev'?'selected':'')+'>Beta (dev)</option></select>'+
-  '<button type="button" class="btn btn-primary" id="github-check" '+(U.updater.checking?'disabled':'')+'>'+U.ico('refresh')+(U.updater.checking?' Checking GitHub…':' Check GitHub for firmware')+'</button>'+
+  '<div class="firmware-fields"><div class="firmware-field"><label for="firmware-channel">Update channel</label><select id="firmware-channel" '+(U.updater.checking?'disabled':'')+'><option value="main" '+(U.updater.channel==='main'?'selected':'')+'>Release (main)</option><option value="dev" '+(U.updater.channel==='dev'?'selected':'')+'>Beta (dev)</option></select></div>'+
+  '<button type="button" class="btn btn-primary" id="github-check" '+(U.updater.checking?'disabled':'')+'>'+U.ico('refresh')+(U.updater.checking?' Checking GitHub…':' Check GitHub for firmware')+'</button></div>'+
   (U.updater.error?'<p role="alert" class="notice error">'+U.esc(U.updater.error)+'</p>':'')+
   (r?'<p><strong>'+U.esc(r.name)+'</strong> · '+U.esc(r.tag)+'</p>'+assets.map(function(a){return '<p><a class="btn btn-quiet" target="_blank" rel="noopener noreferrer" href="'+U.esc(a.browser_download_url)+'">'+U.ico('upload')+' Download '+U.esc(a.name)+'</a></p>'}).join(''):'')+
  '</div></section><section class="setting-section"><div class="setting-section-head"><h2>Install firmware</h2><span>Dell upload service</span></div><div class="maintenance-text">'+
- '<p>Use a verified BIN. Installation is complete only after the card confirms the FLASH write. Some cards require an external HTTP/1.0 uploader.</p>'+
- '<form id="firmware-local-form"><label for="firmware-file">Firmware BIN</label><input required id="firmware-file" type="file" accept=".bin,application/octet-stream">'+
+ '<p>Use a verified BIN; the card must confirm the FLASH write.</p>'+
+ '<form id="firmware-local-form" class="firmware-fields"><div class="firmware-field"><label for="firmware-file">Firmware BIN</label><input required id="firmware-file" type="file" accept=".bin,application/octet-stream"></div>'+
  '<button class="btn btn-primary" id="firmware-install" type="submit" '+(U.updater.busy?'disabled':'')+'>'+U.ico('upload')+(U.updater.busy?' Uploading…':' Send BIN to NMC')+'</button></form>'+
  (U.updater.result?'<p role="status">'+U.esc(U.updater.result)+'</p>':'')+
  '<p><a href="/app_upload.htm" target="_blank" rel="noopener noreferrer">Check FLASH status</a> · <a href="https://github.com/bradjtrammell/dell-nmc-firmware/releases" target="_blank" rel="noopener noreferrer">All releases</a></p></div></section>';

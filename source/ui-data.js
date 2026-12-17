@@ -24,14 +24,14 @@ U.xml=function(text){
 U.ioQueue=Promise.resolve();U.pollFailures=0;
 U.request=function(url,opt,ms){
  if(typeof url!=='string'||!/^\/(?!\/)/.test(url))return Promise.reject(Error('Only local device requests are supported'));
- var run=function(){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000),options=Object.assign({mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:c.signal},opt||{});options.headers=Object.assign({},(opt&&opt.headers)||{});if(U.auth&&U.auth.header)options.headers.Authorization=U.auth.header;return fetch(url,options).then(function(r){if(r.status===401||r.status===403)throw Error('Access denied. Check your sign-in and card permissions.');if(!r.ok)throw Error('The card returned HTTP '+r.status);return r.text()}).finally(function(){clearTimeout(t)})};
+ var run=function(){var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||8000),options=Object.assign({mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:c.signal},opt||{});options.headers=Object.assign({},(opt&&opt.headers)||{});if(U.auth&&U.auth.header)options.headers.Authorization=U.auth.header;return fetch(url,options).then(function(r){if(r.status===401){U.authLost();throw Error('Access denied. Sign in again.')}if(r.status===403)throw Error('Access denied. Check your sign-in and card permissions.');if(!r.ok){var err=Error('The card returned HTTP '+r.status+' for '+url+'.');err.httpStatus=r.status;throw err;}return r.text()}).finally(function(){clearTimeout(t)})};
  var result=U.ioQueue.then(run,run);U.ioQueue=result.catch(function(){});return result;
 };
 U.readXML=function(url,opt,ms){
  function parse(body){var xml=body.replace(/^\uFEFF/,'').replace(/\u0000+$/,'').trim(),doc=new DOMParser().parseFromString(xml,'application/xml');if(!xml||xml.length>1048576||doc.querySelector('parsererror')||!doc.documentElement||doc.documentElement.tagName.toLowerCase()==='html')throw Error('Invalid XML returned by NMC');return xml}
  function attempt(){return U.request(url,opt,ms).then(parse)}
  var safe=url==='/product.xml'||url==='/configuration_descriptor.xml'||url==='/get_object.xml';
- return attempt().catch(function(e){if(!safe||(e.message!=='Invalid XML returned by NMC'&&e.name!=='AbortError'))throw e;return new Promise(function(r){setTimeout(r,350)}).then(attempt)});
+ return attempt().catch(function(e){if(!safe||(e.message!=='Invalid XML returned by NMC'&&e.name!=='AbortError'&&e.httpStatus!==404))throw e;return new Promise(function(r){setTimeout(r,350)}).then(attempt)});
 };
 U.poll=function(){if(U.busy)return Promise.resolve();U.busy=true;U.updateActivity();return U.readXML('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName=UPS.*'},8000).then(function(t){U.data=U.xml(t);U.updated=Date.now();U.error='';U.pollFailures=0;U.history.push({l:U.val('load'),b:U.val('battery'),at:U.updated});if(U.history.length>72)U.history.shift()}).catch(function(e){U.pollFailures++;if(!U.updated||U.pollFailures>=2||e.message.indexOf('Access denied')===0)U.error=e.name==='AbortError'?'NMC did not respond within 8 seconds.':e.message}).finally(function(){U.busy=false;U.render(false)})};
 U.loadEvents=function(){if(U.eventsBusy)return;U.eventsBusy=true;U.eventsError='';U.request('/logevent.csv',{},8000).then(function(t){U.events=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean).slice(-435).reverse()}).catch(function(e){U.eventsError=e.message}).finally(function(){U.eventsBusy=false;U.render(false)})};
@@ -55,14 +55,6 @@ U.loadIdentity=function(){
    }else children.forEach(function(child){visit(child,key)});
   }
   visit(doc.documentElement,'');
-  if(!Object.keys(rows).length){
-   Array.from(doc.documentElement.attributes||[]).forEach(function(a){if(a.value&&!/password|secret|token|community|key|auth/i.test(a.name))rows[a.name]=a.value});
-  }
-  if(!Object.keys(rows).length){
-   rows['UPS model']=U.get('model')||'Dell UPS network management card';
-   rows['Management address']=location.hostname;
-   rows['Firmware']='01.18.0005';
-  }
   U.identity=rows;U.identityError='';
  }).catch(function(e){U.identityError=e.name==='AbortError'?'Identification query timed out':e.message})
  .finally(function(){U.identityBusy=false;U.render(false)});

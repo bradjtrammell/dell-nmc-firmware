@@ -122,25 +122,25 @@ window.fetch=async function(url,opt){
         assert page.locator('.power-path').count()==1
         assert page.locator('.dell-brand-logo').count()==1
         assert page.locator('.dell-brand-logo').get_attribute('src').startswith('data:image/svg+xml,')
-        assert page.locator('.dell-header-logo').count()==0
+        assert page.locator('.topbar .dell-brand-logo').count()==1
         assert page.get_by_text('Utility power healthy').count()>0
         assert page.locator('#sidebar [data-page]').count()==15
         report['embedded_decompression_and_desktop_instrumentation']='PASS'
         report['frame_free_15_section_navigation']='PASS'
         page.screenshot(path=str(BASE/'instrument-panel-desktop.png'),full_page=True)
         for target in ['electrical','outlets','events','controls','schedule','shutdown','notification','network','system','clients','access','snmp','time','firmware']:
-            page.locator('[data-page="'+target+'"]').click()
+            page.locator('#sidebar [data-page="'+target+'"]').click()
             assert page.locator('main h1').count()==1,target
         report['all_15_routes_render']='PASS'
-        page.locator('[data-page="controls"]').click()
+        page.locator('#sidebar [data-page="controls"]').click()
         assert page.locator('a[href="/ups_cntr.htm"]').count()==0
         assert page.locator('main h1').count()==1
         report['native_power_control_screen_no_legacy_handoff']='PASS'
-        page.locator('[data-page="events"]').click()
+        page.locator('#sidebar [data-page="events"]').click()
         page.get_by_role('button',name='Refresh log').click()
         page.get_by_text('AC Power Restored',exact=False).wait_for(timeout=10000)
         report['event_export_polling']='PASS'
-        page.locator('[data-page="overview"]').click()
+        page.locator('#sidebar [data-page="overview"]').click()
         page.evaluate('window.__rejectXML=true')
         page.get_by_role('button',name='Refresh now').click()
         assert page.evaluate('window.U.error')==''  # one transient cycle retains last-good measurements
@@ -159,12 +159,12 @@ window.fetch=async function(url,opt){
         phone.get_by_role('button',name='Sign in').click()
         phone.get_by_text('53%',exact=True).first.wait_for(timeout=15000)
         phone.get_by_role('button',name='Toggle navigation').click()
-        phone.locator('[data-page="electrical"]').click()
+        phone.locator('#sidebar [data-page="electrical"]').click()
         assert phone.get_by_role('heading',name='Electrical measurements').count()==1
         assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth+3')
         phone.screenshot(path=str(BASE/'instrument-panel-mobile.png'),full_page=True)
         report['secondary_mobile_fallback']='PASS'
-        page.locator('[data-page="system"]').click()
+        page.locator('#sidebar [data-page="system"]').click()
         page.get_by_role('button',name='Read device identity').click()
         page.get_by_text('Dell H910P',exact=True).wait_for(timeout=10000)
         assert page.get_by_text('hidden-secret').count()==0
@@ -182,7 +182,7 @@ window.fetch=async function(url,opt){
         page.locator('#signin-pass').fill('admin')
         page.get_by_role('button',name='Sign in').click()
         page.locator('#sidebar').wait_for(timeout=12000)
-        page.locator('[data-page="overview"]').first.click()
+        page.locator('#sidebar [data-page="overview"]').first.click()
         page.get_by_text('53%',exact=True).first.wait_for(timeout=12000)
         assert page.locator('#sidebar').count()==1
         report['real_oem_authentication_login_and_lock']='PASS'
