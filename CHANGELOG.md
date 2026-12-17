@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Managed UPS console
 
+- Verify manager credential updates by authenticating with the proposed login, including when the XML service replies HTTP 400. Never repeat a write or label an unaccepted credential as changed. Card-specific write and restart behavior remain subject to hardware qualification.
+
 - Remove legacy page handoffs from all 15 console routes. FLASH status is read and displayed in the console; it does not prove the installed image identity. Credential-write acceptance and management-card restart still require hardware verification.
 
 - Access control: display the authenticated manager account, reject unchanged usernames before submitting, explain the OEM ten-character limit and confirm new passwords without revealing them. HTTP 400 on the current manager write remains a live-device investigation; added a read-only access form inventory tool.

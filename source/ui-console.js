@@ -66,16 +66,28 @@ U.reviewEdit=function(){if(!U.editor)return;var f=U.editor.field,input=document.
  if(!U.fieldMasked(f)&&String(f.name==='System.Login'&&U.auth?U.auth.name:U.config.values[f.name])===value){error.hidden=false;error.textContent='This value is already configured.';return}
  U.editor.value=value;U.editor.step='review';var box=document.getElementById('setting-dialog');box.innerHTML='<div class="editor-top">'+U.ico('shield')+'<div><span>REVIEW BEFORE APPLYING</span><h2 id="editor-title">Confirm device change</h2></div></div><p class="editor-help">'+(f.restart?'This setting may restart the management card and disconnect your browser. ':'')+''+(/^System\.(Login|Password)$/.test(f.name)?'Keep your previous credentials until the new sign-in is verified. The card may require a restart.':'The change is written to the NMC and read back where possible.')+'</p><div class="review-line"><span>Setting</span><strong>'+U.esc(U.pretty(f.name))+'</strong></div><div class="review-line"><span>Current</span><strong>'+U.esc(U.fieldValue(f))+'</strong></div><div class="review-line"><span>Requested</span><strong>'+U.esc(U.fieldMasked(f)?'Hidden credential':value)+'</strong></div><p class="editor-error" role="alert" id="editor-error" hidden></p><div class="editor-footer"><button type="button" class="btn btn-quiet" id="editor-cancel">Cancel</button><button type="button" class="btn btn-quiet" id="editor-back">Back</button><button type="button" class="btn btn-primary" id="editor-apply">Apply to NMC '+U.ico('check')+'</button></div>';document.getElementById('editor-apply').focus();
 };
-U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.saving)return;var f=ed.field,value=ed.value,deferred=f.restart||f.wo,credential=/^System\.(Login|Password)$/.test(f.name),failure;
+U.managerHeader=function(f,value){
+ var bytes=atob(U.auth.header.slice(6)),i=bytes.indexOf(':'),next=unescape(encodeURIComponent(value));
+ if(i<1)throw Error('Sign in again before changing credentials.');
+ return 'Basic '+btoa(f.name==='System.Login'?next+bytes.slice(i):bytes.slice(0,i+1)+next);
+};
+U.commitEdit=function(){var ed=U.editor;if(!ed||ed.step!=='review'||U.config.saving)return;var f=ed.field,value=ed.value,deferred=f.restart||f.wo,credential=/^System\.(Login|Password)$/.test(f.name),failure,candidate;
  U.config.saving=f.name;U.config.error='';U.config.message='';
  var apply=document.getElementById('editor-apply'),back=document.getElementById('editor-back'),cancel=document.getElementById('editor-cancel');
  if(apply){apply.disabled=true;apply.textContent='Applying…'}if(back)back.disabled=true;if(cancel)cancel.disabled=true;
+ U.credentialChange=credential;
  var read=function(){return U.readXML('/get_object.xml',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'objectName='+encodeURIComponent(f.name)},10000).then(function(body){return U.xml(body)[f.name]})};
- return U.setObject(f.name,value).catch(function(e){
-  if(e.httpStatus!==400||credential||U.fieldMasked(f))throw e;
+ return Promise.resolve().then(function(){
+  if(credential){candidate=U.managerHeader(f,value);if(candidate===U.auth.header)throw Error('This credential is already in use. Nothing was submitted.')}
+  return U.setObject(f.name,value);
+ }).catch(function(e){
+  if(e.httpStatus!==400||(!credential&&U.fieldMasked(f)))throw e;
   failure=e; // A rejected response is not proof the card made no change.
  }).then(function(){
-  if(credential){U.lockInterface('Credential change submitted, not verified. Sign in with the new credentials; the card may require a restart.',true);return}
+  if(credential)return U.checkAuth(candidate).then(function(){
+   if(f.name==='System.Login')U.auth.name=value;
+   U.lockInterface('New credentials verified by the card. Sign in again.',true);
+  },function(){throw Error((failure?failure.message+' ':'')+'New credentials were not accepted during verification. The card may require a restart.');});
   if(U.fieldMasked(f)){U.config.message='Credential submitted; readback is masked. Verify the service before leaving.';return}
   return read().then(function(actual){
    if(String(actual)===value){U.config.values[f.name]=actual;U.config.message=U.pretty(f.name)+' updated. The device confirmed the change.';return}
